@@ -17,7 +17,7 @@ members = [
   "crates/epoch-compat",
   "crates/epoch-observability",
 ]
-exclude = ["third_party/mysql_common-0.37.3"]
+exclude = ["third_party/mysql_common-0.37.3", "third_party/object_store-0.14.3"]
 resolver = "3"
 
 [workspace.package]
@@ -50,7 +50,7 @@ lz4 = "1.28"
 lz4_flex = "0.14"
 parking_lot = "0.12"
 percent-encoding = "2.3"
-object_store = { version = "0.14.1", default-features = false, features = ["aws", "azure", "gcp"] }
+object_store = { version = "=0.14.3", default-features = false, features = ["aws", "azure", "gcp"] }
 opentelemetry = { version = "0.32", default-features = false, features = ["trace"] }
 opentelemetry-otlp = { version = "0.32", default-features = false, features = ["http-proto", "reqwest-rustls", "trace"] }
 opentelemetry_sdk = { version = "0.32", default-features = false, features = ["trace"] }
@@ -86,6 +86,8 @@ uuid = { version = "1.18", features = ["serde", "v7"] }
 zstd = { version = "0.14.3", default-features = false }
 
 [patch.crates-io]
+# Use Jiff until upstream removes chrono (apache/arrow-rs-object-store#909).
+object_store = { path = "third_party/object_store-0.14.3" }
 # Official 0.37.3 source with only its normalized Zstandard requirement patched.
 # scripts/verify-vendored-dependencies.py authenticates the complete source tree.
 mysql_common = { path = "third_party/mysql_common-0.37.3" }

@@ -19,7 +19,7 @@ in [ADR-0049](adr/0049-core-protocol-semantics.md).
 | Ecosystem | Wire target | Client conformance target | Status |
 |---|---|---|---|
 | Redis | RESP2 and RESP3 negotiation | Redis 8.8.2 `redis-cli` | Partial; bounded transactions, Pub/Sub, Streams, strings, TTL, and structures |
-| Kafka | Kafka broker protocol | Apache Kafka Java client 4.3.1 | Partial; idempotent producer, manual/classic consumer, offsets, and bounded static identities |
+| Kafka | Kafka broker protocol | Apache Kafka Java client 4.3.2 | Partial; idempotent producer, manual/classic consumer, offsets, and bounded static identities |
 | RabbitMQ | AMQP 0-9-1 | RabbitMQ Java client 5.37.0 | Partial; durable topology, four exchange kinds, Queue lifecycle, named DLX, and `x-death` |
 
 The versions above are pinned and executed by CI, not a promise that every
@@ -396,7 +396,7 @@ disconnected-lease redelivery, and acknowledged messages staying absent after
 restart.
 
 The production-image regional-v2 campaign requires all 21 checks with Redis CLI
-8.8.2, Kafka Java 4.3.1, and RabbitMQ Java 5.37.0. These include
+8.8.2, Kafka Java 4.3.2, and RabbitMQ Java 5.37.0. These include
 gateway replacement, separate Cache/Stream/Queue leader and term changes,
 replica convergence, and all-voter SIGKILL/same-volume reopen. Fresh evidence for
 the upgraded RabbitMQ client and protected CI are still required for promotion.

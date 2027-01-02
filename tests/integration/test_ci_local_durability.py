@@ -36,9 +36,6 @@ def finish(code=0, output=""):
         print(output)
     raise SystemExit(code)
 
-if program == "sleep":
-    finish()
-
 if program == "curl":
     url = args[-1]
     if url.endswith("/healthz"):
@@ -136,7 +133,11 @@ class LocalDurabilityContractTest(unittest.TestCase):
             directory = Path(folder)
             binaries = directory / "bin"
             binaries.mkdir()
-            for name in ("docker", "curl", "sleep"):
+            # Avoid 100 extra Python processes and state rewrites on health timeout.
+            sleep = binaries / "sleep"
+            sleep.write_text("#!/bin/sh\nexit 0\n")
+            sleep.chmod(0o755)
+            for name in ("docker", "curl"):
                 command = binaries / name
                 command.write_text(MOCK)
                 command.chmod(0o755)

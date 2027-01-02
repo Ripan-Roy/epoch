@@ -89,11 +89,11 @@ exactly-once business processing from a management watch.
 
 ### Python generated-contract foundation
 
-The separate branch now also generates namespaced Python messages and typed
-gRPC stubs from the same committed seven-method contract. Optional
-`management` dependencies pin `grpcio==1.84.0` and `protobuf==7.35.1`;
-`management-dev` additionally pins the compiler and typing packages. Ordinary
-HTTP SDK imports retain their standard-library-only runtime.
+The Python SDK generates namespaced messages and typed gRPC stubs from the
+same committed seven-method contract. The optional `management` extra pins
+`grpcio==1.86.1` and `protobuf==7.37.1`. The `management-dev` extra adds
+`grpcio-tools==1.86.1` and the typing packages. Ordinary HTTP SDK imports
+retain their standard-library-only runtime.
 
 ```sh
 python -m pip install 'sdk/python[management,management-dev]'
@@ -101,14 +101,16 @@ python scripts/generate-python-management.py --check
 PYTHONPATH=sdk/python/src python -m unittest discover -s sdk/python/tests -v
 ```
 
-Eight focused binding tests cover the seven-method source/descriptor boundary,
+The binding tests cover the seven-method source/descriptor boundary,
 lazy stub construction, shared Go/Python delete-wire vectors for omitted/zero/
 maximum uint64 presence, operation/watch uint64 extrema, namespaced pickling,
-exact pinned regeneration, unexpected-source refusal, and executable Make
-checks that reject stale Python before rewriting and preserve Go generator
-failures. Strict whole-package typing checks the generated
-`.pyi` contracts, with explicit constructor mapping parameters rather than
-suppression. Ruff excludes external generated output, not application source.
+and exact pinned regeneration. They check both extras against the generator,
+reject mismatched installations before invoking protoc, and verify that
+`--check` rejects missing, stale, or unexpected sources without repairing them.
+The Make tests verify that stale Python sources and Go generation failures
+both fail the build. Strict typing covers the generated `.pyi` contracts,
+including explicit constructor mapping parameters. Ruff excludes only the
+generated bindings from SDK checks.
 These tests do not run a Python management RPC or implement its failover/watch
 state machine on their own. The public Python client below supplies those
 contracts; the protected Catalog proof below separately verifies real faults.

@@ -53,7 +53,7 @@ boundaries.
    required.
 7. Advertised APIs are an allowlist. Kafka `ApiVersions`, Redis `COMMAND`, and
    the public matrix must agree with implemented dispatch. The initial release
-   gate pins Redis CLI 8.8.2, Apache Kafka Java client 4.3.1, and RabbitMQ Java
+   gate pins Redis CLI 8.8.2, Apache Kafka Java client 4.3.2, and RabbitMQ Java
    client 5.34.0; passing those clients proves only the documented subset.
 8. The compatibility scanner consumes a bounded feature manifest and emits the
    versioned `epoch.compatibility-scan/v1` report. It is a conservative planning

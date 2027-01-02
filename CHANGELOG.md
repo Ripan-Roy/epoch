@@ -6,6 +6,15 @@ notes explicitly list additional verified artifacts.
 
 ## Unreleased
 
+### Beta.12 delivery checks
+
+- Regenerate Python management bindings with grpcio-tools 1.86.1 and retain
+  exact generated-file and TLS wire checks. Refresh console and Rust dependencies.
+- Update the OpenTelemetry Go SDK to 1.47.0 and Kafka Java conformance to
+  4.3.2, including runtime assertions and regional evidence.
+- Remove the owned smoke container synchronously before restarting on the
+  same volume. Test cleanup, name conflicts and recovery failures.
+
 ### Catalog and release verification follow-up
 
 - Read managed/native resource points, bounded coherent inventory pages, and

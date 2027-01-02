@@ -5,52 +5,33 @@ from an older green run. `make audit` retains the sole documented Raft/fxhash
 exception (`RUSTSEC-2025-0057`); this change adds no exceptions and disables no
 compression codec or MySQL binlog feature.
 
-## Rustix xattr safety (11 November 2026)
+## Beta.12 release checks
 
-The exact-main run
-[42987056784](https://github.com/Ripan-Roy/epoch/actions/runs/42987056784)
-correctly rejected `rustix 1.1.4` under the unchanged `--deny warnings` gate.
-[RUSTSEC-2026-0486](https://raw.githubusercontent.com/RustSec/advisory-db/main/crates/rustix/RUSTSEC-2026-0486.md)
-describes unsound handling of zero-length extended-attribute buffers and lists
-`1.1.6` as the first patched 1.x version; the 0.38 series is unaffected.
-
-The database added that advisory in
-[commit 31cf5a8](https://github.com/RustSec/advisory-db/commit/31cf5a8673e10d3a4d7d829ad5095f47ed419049)
-at 08:37:09 UTC, after PR #178's passing CI finished at 08:25:13 UTC and before
-main's 08:45 UTC audit. The advisory's vulnerability date is October 27; the
-database publication time explains why identical source passed the earlier
-audit. A prior passing audit is not a substitute for current security data.
-
-The lockfile updates only `rustix 1.1.4` to `1.1.6`, its checksum and the
-existing `tempfile` dependency edge. Existing Windows dependency selections,
-all other package versions and the unaffected Rustix 0.38 copy are preserved;
-`cargo tree --locked --target all` validates the retained selections. The fresh
-audit scans 479 dependencies against 1,453 advisories without a new exception.
-Full local and exact-source CI remain required after this lockfile change.
+PR #207 includes Rustix 1.1.6 for
+[RUSTSEC-2026-0486](https://raw.githubusercontent.com/RustSec/advisory-db/main/crates/rustix/RUSTSEC-2026-0486.md).
+The release branch also updates the Go OpenTelemetry SDK to 1.47.0 and the
+Kafka Java conformance client to 4.3.2. The Kafka check compares the loaded
+client against the exact version in the test fixture. The regional evidence
+and completion messages must agree with Maven before the campaign runs.
+Run `make test-protocol-regional-runner` when changing these client versions.
 
 ## Console lint dependency and reproducible HA verification
 
-The November 6 revalidation found the subsequently published
-[minimatch globparts-amplification advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249).
-The previous `10.2.6` copy is affected; the patched release is `11.0.1`.
-The existing Zod `4.6.6` override remains effective and unchanged. An older
-green CI run is not evidence against a newer advisory database.
-
-As reviewed on November 6, even ESLint `10.14.0`, config-array `0.23.5`, and
-typescript-estree `8.72.1` still request minimatch 10.x. No patched 10.x
-release or published compatible dependency chain is available. The workspace
-therefore temporarily pins `11.0.1` only for the three reviewed consumers:
+The workspace pins minimatch `11.0.25` for the three reviewed lint consumers
+to address [GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr)
+and earlier advisories. The lockfile also updates Vite, cross-spawn, both
+semver release lines and @isaacs/nonrecursive-glob-match. The scoped pins are
 `eslint>minimatch`, `@eslint/config-array>minimatch`, and
 `@typescript-eslint/typescript-estree>minimatch`. This is not a global override
-or an audit suppression; unrelated dependencies remain locked to their
-previous versions. Remove these scoped overrides once supported upstream
+or an audit suppression. Remove these scoped overrides once supported upstream
 requirements resolve the patched dependency and pass the same tests.
 
 Minimatch 11 changes the matcher implementation and removes APIs including
 `makeRe` and `matchOne`. The current consumers use the retained `Minimatch`
 constructor, `pattern`, `match` (including partial directory traversal), and
 `minimatch` function. Consumer-resolved tests exercise those APIs, braces,
-extglobs, negation and `flipNegate`, dotfiles, and the fixed bounded expansion.
+extglobs, negation and `flipNegate`, dotfiles, and the expansion limit. The matcher accepts 64
+patterns and rejects oversized expansions with a RangeError.
 A real ESLint discovery test compares every TypeScript/TSX source file against
 the filesystem and checks build/dependency ignores, so a silently skipped
 subtree cannot make lint appear green. Full console lint, typecheck, tests,
@@ -67,6 +48,29 @@ identities. Pinning the patch makes the environment reproducible without
 relaxing source/image/runtime identity comparisons or reusing old proof as a
 new runtime run. Other jobs that do not combine this runtime identity retain
 their existing Python requirement. Fresh exact-candidate CI remains required.
+
+## Object store timestamps
+
+Epoch uses the Apache `object_store` 0.14.3 release with a local Jiff port
+while [upstream issue 909](https://github.com/apache/arrow-rs-object-store/issues/909)
+remains open. This release drops humantime. The patch replaces Chrono in
+metadata, HTTP dates, request signing and credential expiry. Both dependencies
+are unmaintained (RUSTSEC-2026-0542 and RUSTSEC-2026-0543). Epoch keeps the
+version 1 cursor's millisecond rounding, including times before the Unix epoch.
+
+The source is [the published crate](https://static.crates.io/crates/object_store/object_store-0.14.3.crate)
+with SHA-256 `051c2a7c924939feca727590c50b06d1dbe6cd3842f017c5229980cfabbf9c89`.
+Only the normalized Cargo manifest, README, license, notice and src tree are
+vendored. Epoch replaced upstream mock credentials with synthetic test values
+and recalculated the localhost signing vector. Modified files have a first-line
+marker. Compare those files
+with the authenticated archive when reviewing the port. The offline verifier
+checks the full patched inventory before compilation.
+
+To test the upstream suite, copy the vendored directory outside the workspace
+and run `cargo test --lib --features aws,azure,gcp` there. Remove the patch,
+vendored tree and verification pin when a published release drops Chrono and
+passes the credential, cursor and live object-source checks.
 
 ## Zstandard migration
 

@@ -5,7 +5,7 @@ import warnings
 
 from epoch_sdk._generated.epoch.v1 import regional_admin_pb2 as epoch_dot_v1_dot_regional__admin__pb2
 
-GRPC_GENERATED_VERSION = '1.84.0'
+GRPC_GENERATED_VERSION = '1.86.1'
 GRPC_VERSION = grpc.__version__
 _version_not_supported = False
 
