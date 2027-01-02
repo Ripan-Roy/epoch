@@ -1,11 +1,12 @@
 # Concurrent control-plane failure certification
 
-Status: bounded native runtime matrix verified locally and in protected PR/main
-CI. The separate public-SDK Catalog matrix also passes protected PR CI and
-independent complete-bundle verification. Exact merged-main delivery and
-beta.12 publication remain open.
-The existing regional and Kubernetes campaigns do not close this gate: their
-control restart evidence is not a concurrent-controller chaos campaign.
+The [beta.12 main campaign](https://github.com/Ripan-Roy/epoch/actions/runs/53277598032) passed on `077ebc3`.
+The three- and five-controller runs exercised Go, Java, and Python clients
+against the Rust Catalog, including lost replies, owner failover, quorum
+recovery, reopen, and stale checkpoints. The independent verifier accepted
+all 516 receipts. See the [release evidence](DELIVERY_CHECKLIST.md#release-checklist) for the published artifacts.
+
+The dated investigations below record earlier runs and their original limits.
 
 ## Merged-main verification repair (9 November 2026)
 
@@ -64,8 +65,7 @@ check is skipped. See [tool installation](DEVELOPMENT.md#install-the-native-tool
 Deterministic regression tests reproduce cross-call port reuse, bounded
 exhaustion, failed-bind cleanup and a terminated controller, and exercise real
 parallel socket allocation. Local tests are not a replacement for fresh
-three/five-controller PR and merged-main campaigns. Beta.12 publication remains
-gated on successful exact-main CI/Pages and the release workflow.
+three/five-controller PR and merged-main campaigns. Both completed on the beta.12 release commit.
 
 ## Concurrent inventory read recovery (10 November 2026)
 
@@ -516,8 +516,7 @@ The image ID remains
 from `fed6b59`; exact Rust source equivalence is verified separately from the
 clean controller/fixture revision. The full local `make check build` gate also
 passed after the v2 changes. The later documentation commit does not relabel
-this frozen capture. Protected current-head/main evidence and beta.12
-publication remain open; this proves no production SLO or full PRD completion.
+this frozen capture. This local result alone established no production SLO or full PRD completion.
 
 The fixture removed only its own containers and volumes. All fourteen unrelated
 application containers remained running after completion.
@@ -578,8 +577,7 @@ accelerated regional campaign in 59,354 ms. Its independently verified signed
 bundle covered all eight regional invariants, all four profiles, control loss,
 five profile-leader losses, and all-voter same-volume reopen. This local result
 addresses the release-commit Stream catch-up failure; it is not protected-main
-proof and is not a concurrent-controller certification result. Beta.12 remains
-untagged until the fixed exact-main CI, Pages, and release gates pass.
+proof and is not a concurrent-controller certification result. The release checks above subsequently passed.
 
 ## Required live matrix
 

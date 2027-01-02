@@ -67,7 +67,7 @@ func TestManagementSDKDocsDisplayTheCompiledExampleWithExplicitLimits(t *testing
 	if !strings.Contains(content, `../../../sdk/java/examples/ManagementExample.java?raw`) || !strings.Contains(content, "export const javaManagementExample") {
 		t.Error("management docs must use the exact compiled Java example")
 	}
-	for _, marker := range []string{`id="management-sdk"`, "value={goManagementExample}", "value={pythonManagementExample}", "value={javaManagementExample}", "MANAGEMENT_SDK.md", "Not a live Catalog quickstart", "Catalog fault certification remains open", "server-enforced TLS 1.3"} {
+	for _, marker := range []string{`id="management-sdk"`, "value={goManagementExample}", "value={pythonManagementExample}", "value={javaManagementExample}", "MANAGEMENT_SDK.md", "Not a live Catalog quickstart", "The bounded Catalog fault matrix passed on three and five controllers.", "Production fault certification remains open.", "server-enforced TLS 1.3"} {
 		if !strings.Contains(page, marker) {
 			t.Errorf("management SDK page lacks %q", marker)
 		}

@@ -439,8 +439,8 @@ export function ClusterMilestoneBody() {
           incremental capacity before touching the Catalog. From fresh topology it serializes one automatic
           policy repair, failure-domain repair, or load-improving move per resource. Rust adds the learner,
           waits for catch-up, enters joint consensus, finalizes the target, and reopens durably. Fleet-wide
-          topology-plan reservation and protected multi-control chaos remain open; these regional routes
-          remain experimental.
+          topology-plan reservation and extended clock-fault testing remain open; these regional routes remain
+          experimental.
         </p>
         <p>
           Regional reads default to a safe leader <code>ReadIndex</code>, wait for majority confirmation and
@@ -675,11 +675,10 @@ WatchResourceChangesResponse {
           20/24 exact operations, 135 desired resources per fleet, and matching digests for all four profiles.
         </p>
         <p>
-          The original campaign exited on a JSON artifact reader mismatch. A regression-tested correction
-          independently verifies the unchanged capture and all 32 artifact receipts; it preserves the original
-          source identity and does not claim a runtime rerun. Protected exact-head/main execution, a public
-          request-token retention window, Catalog metadata backup/restore, horizontal metadata sharding, and
-          long-duration clock-fault evidence remain open.
+          The beta.12 release commit passed the three- and five-controller campaigns with the public Go, Java,
+          and Python SDKs. Independent verification covered all 516 receipts, including lost replies, owner
+          changes, and stale watch checkpoints. A public request-token retention window, horizontal metadata
+          sharding, and long-duration clock-fault evidence remain open.
         </p>
         <p>
           Read the full decision in{" "}
@@ -698,8 +697,8 @@ export function DeploymentBody() {
         The operator installs N physical nodes with three- or five-voter groups, mandatory TLS/mTLS, three
         lease-fenced control replicas, scheduled encrypted semantic backups, guarded data-node upgrades, and
         explicit learner-first voter replacement. Go can automatically repair an excluded voter; Kubernetes
-        rack attestation remains open. A clean local lifecycle passes with the same binary under two tags;
-        mixed-version compatibility, cloud-object destinations, and protected candidate evidence remain open.
+        rack attestation remains open. The beta.12 Kubernetes lifecycle passed with the same binary under two
+        tags. Mixed-version compatibility and cloud-object destinations remain open.
       </Note>
 
       <Topic id="kubernetes" title="Install on Kubernetes">
@@ -744,7 +743,15 @@ export function DeploymentBody() {
           A release publishes separate node, control, operator, CLI, and compatibility manifests for Linux
           amd64 and arm64. Epoch never publishes <code>latest</code>. Resolve an exact tag, verify its
           immutable manifest digest against the tag-only workflow identity and GitHub attestations, review the
-          platform-specific SPDX SBOM, and deploy by digest.
+          platform-specific SPDX SBOM, and deploy by digest. See the{" "}
+          <a href={`${repositoryDocsUrl}/RELEASE_ARTIFACTS.md#verified-beta12-images`}>
+            verified beta.12 image digests
+          </a>{" "}
+          and{" "}
+          <a href="https://github.com/Ripan-Roy/epoch/releases/tag/v0.2.0-beta.12">
+            downloadable inventories
+          </a>
+          .
         </p>
         <CodeBlock label="shell" value={releaseArtifactVerification} />
         <div className="evidence-grid">
@@ -1229,8 +1236,7 @@ export function VoterReplacementBody() {
           The focused four-node proof commits Stream data on voters 1/2/3, replaces node 3 with node 4,
           verifies the record on node 4, stops node 3, and reopens every journal as voters 1/2/4. The live
           Kubernetes campaign requests this through managed exclusion rather than calling the plan route.
-          Transactional multi-resource reservations, split/merge, Kubernetes rack attestation, and protected
-          candidate evidence remain beta gates.
+          Transactional multi-resource reservations, split/merge, and Kubernetes rack attestation remain open.
         </p>
         <ReferenceCard
           eyebrow="Operations"
@@ -2013,14 +2019,15 @@ export function SdkReferenceBody() {
         </div>
       </Topic>
 
-      <Topic id="management-sdk" title="Management SDK candidate">
+      <Topic id="management-sdk" title="Management SDKs in beta.12">
         <p>
           The Go, Java, and Python <code>ManagementClient</code> implementations use generated resource
           messages over controller gRPC, normally port 8081. Configure an explicit endpoint allowlist and CA
           trust; TLS 1.3 supports optional client certificates. Plaintext is an explicit loopback-only
-          development choice. Native profile clients are separate. Catalog fault certification remains open.
-          Python requires server-enforced TLS 1.3: its pinned gRPC API exposes CA and client-certificate
-          trust, not a client-side minimum-version selector.
+          development choice. Native profile clients are separate. The bounded Catalog fault matrix passed on
+          three and five controllers. Production fault certification remains open. Python requires
+          server-enforced TLS 1.3: its pinned gRPC API exposes CA and client-certificate trust, not a
+          client-side minimum-version selector.
         </p>
         <p>
           Unary failover retains one deadline, the original token, and omitted/zero/nonzero generation
@@ -2038,8 +2045,8 @@ export function SdkReferenceBody() {
         <Note title="Not a live Catalog quickstart">
           These exact seven-method examples compile in Go/Java and pass strict Python typing. Their
           generated-wire fixtures run over TLS 1.3/mTLS, including all Python calls against a TLS-1.3-only Go
-          server, but the public SDK still needs real Catalog fault and protected delivery evidence. Do not
-          run the example against a production resource.
+          server. Separate tests exercise the public clients through live Catalog failures. Do not run the
+          example against a production resource.
         </Note>
         <CodeBlock label="Go · management_example_test.go" value={goManagementExample} />
         <CodeBlock label="Python · management.py (compile-only)" value={pythonManagementExample} />

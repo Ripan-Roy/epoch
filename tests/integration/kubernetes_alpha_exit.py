@@ -320,6 +320,29 @@ def managed_resource_request(kind: str, name: str) -> dict[str, Any]:
     }
 
 
+def validate_create_receipt(request: dict[str, Any], response: HTTPResponse) -> bool:
+    """Return whether the original create was replayed by the Catalog."""
+    desired = request["resource"]
+    receipt = response.document
+    resource = receipt.get("resource") if isinstance(receipt, dict) else None
+    # A voter can commit before its response is lost. The control plane then
+    # returns the original create receipt with HTTP 200 and replayed=true.
+    replayed = response.status == 200
+    require(
+        response.status in (200, 201)
+        and isinstance(receipt, dict)
+        and receipt.get("created") is True
+        and receipt.get("changed") is True
+        and receipt.get("replayed") is replayed
+        and isinstance(resource, dict)
+        and canonical_json({k: v for k, v in resource.items() if k != "status"})
+        == canonical_json({**desired, "generation": 1}),
+        f"invalid managed create receipt for {desired['kind']}/{desired['name']} "
+        f"(HTTP {response.status})",
+    )
+    return replayed
+
+
 def profile_write(kind: str, name: str, term: str, sequence: int) -> tuple[str, dict]:
     common_key = f"kubernetes-{kind}-{sequence}"
     if kind == "stream":
@@ -1077,16 +1100,22 @@ class Campaign:
         )
 
     def create_profiles(self) -> None:
+        initial_replays = []
         for kind, name in PROFILES:
+            request = managed_resource_request(kind, name)
             response = self.control_request(
-                SOURCE_CLUSTER,
-                "PUT",
-                "/v1/resources",
-                body=managed_resource_request(kind, name),
+                SOURCE_CLUSTER, "PUT", "/v1/resources", body=request
+            )
+            if validate_create_receipt(request, response):
+                initial_replays.append(f"{kind}/{name}")
+            # Reissue the identical create-only token, even after a fresh 201.
+            # A second fresh creation would violate idempotency.
+            replay = self.control_request(
+                SOURCE_CLUSTER, "PUT", "/v1/resources", body=request
             )
             require(
-                response.status == 201,
-                f"managed {kind}/{name} creation returned {response.status}: {response.document}",
+                validate_create_receipt(request, replay),
+                f"managed {kind}/{name} did not replay its original create",
             )
 
         def all_ready() -> dict[str, Any] | None:
@@ -1138,6 +1167,8 @@ class Campaign:
         self.record_step(
             "four-managed-profiles-ready",
             resource_count=len(inventory["resources"]),
+            initial_replays=initial_replays,
+            verified_create_replays=len(PROFILES),
             profiles=[kind for kind, _name in PROFILES],
         )
 

@@ -70,6 +70,110 @@ class KubernetesAlphaExitContractTest(unittest.TestCase):
             },
         )
 
+    def test_create_profiles_accepts_exact_replays_and_still_checks_placement(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as evidence:
+            runner = campaign.Campaign(
+                argparse.Namespace(cluster_name="unit", evidence_dir=Path(evidence))
+            )
+            self.addCleanup(runner.secure_directory.cleanup)
+            responses = []
+            resources = []
+            expected_calls = []
+            for kind, name in campaign.PROFILES:
+                request = campaign.managed_resource_request(kind, name)
+                for replayed in (kind == "cache", True):
+                    responses.append(
+                        campaign.HTTPResponse(
+                            200 if replayed else 201,
+                            {
+                                "resource": {
+                                    **request["resource"],
+                                    "generation": 1,
+                                    "status": {"phase": "pending"},
+                                },
+                                "created": True,
+                                "changed": True,
+                                "replayed": replayed,
+                            },
+                        )
+                    )
+                    expected_calls.append(
+                        mock.call(
+                            campaign.SOURCE_CLUSTER,
+                            "PUT",
+                            "/v1/resources",
+                            body=request,
+                        )
+                    )
+                resources.append(
+                    {
+                        "canonical_name": campaign.management_canonical_name(
+                            kind, name
+                        ),
+                        "phase": "ready",
+                        "tablets": [
+                            {
+                                "voter_node_ids": ["1", "2", "3"],
+                                "reachable_voter_node_ids": ["1", "2", "3"],
+                            }
+                        ],
+                        "placement": {
+                            "achieved_zones": 3,
+                            "nodes": [{"zone": zone} for zone in "abc"],
+                        },
+                    }
+                )
+            responses.append(campaign.HTTPResponse(200, {"resources": resources}))
+            expected_calls.append(
+                mock.call(campaign.SOURCE_CLUSTER, "GET", "/v1/regional/resources")
+            )
+            with mock.patch.object(
+                runner, "control_request", side_effect=responses
+            ) as request_mock:
+                runner.create_profiles()
+            self.assertEqual(request_mock.call_args_list, expected_calls)
+            self.assertEqual(runner.steps[-1]["initial_replays"], ["cache/sessions"])
+            self.assertEqual(runner.steps[-1]["verified_create_replays"], 4)
+
+            with mock.patch.object(
+                runner, "control_request", side_effect=[responses[0]] * 2
+            ):
+                with self.assertRaisesRegex(campaign.CampaignError, "did not replay"):
+                    runner.create_profiles()
+            self.assertEqual(len(runner.steps), 1)
+
+    def test_create_receipt_rejects_unproven_or_mismatched_success(self) -> None:
+        request = campaign.managed_resource_request("cache", "sessions")
+        resource = {**request["resource"], "generation": 1}
+        receipt = {
+            "resource": resource,
+            "created": True,
+            "changed": True,
+            "replayed": True,
+        }
+        for status, body in [
+            (201, receipt),
+            (200, {**receipt, "replayed": False}),
+            (200, {**receipt, "replayed": 1}),
+            (200, {**receipt, "created": False}),
+            (200, {**receipt, "changed": False}),
+            (200, {**receipt, "resource": {**resource, "generation": 2}}),
+            (200, {**receipt, "resource": {**resource, "generation": True}}),
+            (200, {**receipt, "resource": {**resource, "organization": "other"}}),
+            (200, {**receipt, "resource": {**resource, "governance": {}}}),
+            (200, {**receipt, "resource": {**resource, "spec": {"shard_count": 1}}}),
+            (201, {}),
+            (200, None),
+            (409, receipt),
+        ]:
+            with self.subTest(status=status, body=body):
+                with self.assertRaises(campaign.CampaignError):
+                    campaign.validate_create_receipt(
+                        request, campaign.HTTPResponse(status, body)
+                    )
+
     def test_profile_writes_cover_every_native_profile_with_stable_identity(
         self,
     ) -> None:
