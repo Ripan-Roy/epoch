@@ -42,26 +42,15 @@ beta hardening now ship through `v0.2.0-beta.10`: source ingestion, the Go
 operator and CLI, secure transport, recovery and guarded upgrades, OCI supply
 chain, bounded observability, Redis/Kafka/RabbitMQ compatibility, and automatic
 topology repair/rebalance, strict OIDC workload identity, and durable
-authorization audit. The current `v0.2.0-beta.11` release boundary expands the
-bounded Redis, Kafka, and RabbitMQ gateways across native replicated state,
-released-client conformance, restart evidence, scanner, and public docs.
-PR #134 then merged the beta.12 control-HA milestone at `36dab1f`; all 11
-main CI jobs and main-only Pages passed. The synchronized beta.12 release
-candidate adds the corresponding versioned notes and repeats release gates
-before tagging and OCI publication.
+authorization audit. Beta.11 expanded the bounded Redis, Kafka, and RabbitMQ gateways.
 
-PR #147 merged that synchronized candidate at `d81a0ff`. Exact-main CI
-`37189330373` passed ten of eleven jobs and Pages `37189330378` deployed, but
-the rebuilt regional campaign exposed a restarted Stream voter stuck behind
-its latest compacted snapshot. beta.12 is not tagged or published. The
-recovery-hardening branch has observed a reproducing regression red and then
-green, adds correlated bounded transport feedback and learner-baseline refresh,
-and requires rebuilt regional and protected exact-main evidence before release.
-Concurrent control-process owners also receive fresh incarnation nonces;
-the complete bounded concurrent-control runtime matrix is locally verified
-from clean `19e0217` evidence, independently reverified after the `e2e46e6`
-request-array reader correction. Protected exact-head/main certification
-remains open. See [provenance](CONTROL_HA_CERTIFICATION.md).
+[Beta.12](https://github.com/Ripan-Roy/epoch/releases/tag/v0.2.0-beta.12) shipped replicated management metadata,
+lease-fenced ownership and the public Go, Java, and Python management clients.
+The release fixed idle Stream voter catch-up and Catalog term changes during
+strong reads. The [release evidence](DELIVERY_CHECKLIST.md#release-checklist) covers the live controller fault matrix,
+Kubernetes restore, and five signed multi-platform images. The next native
+Stream work must retain generation fences, bounded resource use, and explicit
+resume semantics across disconnects.
 
 The published release train extends the authenticated regional
 multi-tablet M1/M2 boundary. Protected `main` evidence covers the
@@ -69,7 +58,7 @@ consensus-backed catalog and merged replicated multi-instance hosted control,
 atomic managed lifecycle commands, and a resumable operation/change surface.
 The latter is verified by [CI 37143501331](https://github.com/Ripan-Roy/epoch/actions/runs/37143501331)
 and [Pages 37143501271](https://github.com/Ripan-Roy/epoch/actions/runs/37143501271).
-Protected dedicated concurrent multi-control chaos and public operation-retention
+Long-duration control-plane chaos and public operation-retention
 guarantees remain open. Published evidence also covers topology
 admission, quorum-confirmed leader reads,
 all four regional profile SDKs, multi-shard Stream routing, atomic batches,

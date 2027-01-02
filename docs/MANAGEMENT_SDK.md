@@ -1,12 +1,11 @@
-# Management SDK candidate
+# Management SDKs
 
-Status: Go/Java/Python implementations and the complete three/five-controller
-Catalog matrix passed protected PR CI and independent receipt verification.
-PR #152 merged at `3f18779`. **Exact merged-main delivery remains gated;
-complete native SDK parity remains open development work**. The first merged-main
-audits reported new Zod, ctutils, and Tokio advisories; the follow-up patches
-them without an audit exception. Release still requires green exact-main checks
-and its artifacts.
+Go, Java, and Python shipped in [beta.12](https://github.com/Ripan-Roy/epoch/releases/tag/v0.2.0-beta.12) as repository-local
+SDKs. Both protected controller fleets and their aggregate passed on
+`077ebc3`. Independent verification covered all 516 receipts.
+See the [release evidence](DELIVERY_CHECKLIST.md#release-checklist) for the exact source and runs.
+Native persistent streaming and full SDK version coverage remain open.
+
 Existing data-profile SDKs are separate.
 
 `epoch.ManagementClient` covers the Go control service, not Rust's still-future

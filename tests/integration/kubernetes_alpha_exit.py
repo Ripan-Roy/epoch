@@ -37,6 +37,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable, TypeVar
 
+from managed_create import matches_create
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NAMESPACE = "epoch-system"
@@ -67,6 +69,7 @@ SOURCE_IDENTITY_PATHS = (
     "deploy/kubernetes",
     "spec/auth",
     "tests/integration/kubernetes_alpha_exit.py",
+    "tests/integration/managed_create.py",
     "tests/integration/test_kubernetes_alpha_exit.py",
 )
 T = TypeVar("T")
@@ -318,6 +321,17 @@ def managed_resource_request(kind: str, name: str) -> dict[str, Any]:
             },
         },
     }
+
+
+def validate_create_receipt(request: dict[str, Any], response: HTTPResponse) -> bool:
+    """Return whether the original create was replayed by the Catalog."""
+    desired = request["resource"]
+    require(
+        matches_create(request, response),
+        f"invalid managed create receipt for {desired['kind']}/{desired['name']} "
+        f"(HTTP {response.status})",
+    )
+    return response.status == 200
 
 
 def profile_write(kind: str, name: str, term: str, sequence: int) -> tuple[str, dict]:
@@ -1077,16 +1091,22 @@ class Campaign:
         )
 
     def create_profiles(self) -> None:
+        initial_replays = []
         for kind, name in PROFILES:
+            request = managed_resource_request(kind, name)
             response = self.control_request(
-                SOURCE_CLUSTER,
-                "PUT",
-                "/v1/resources",
-                body=managed_resource_request(kind, name),
+                SOURCE_CLUSTER, "PUT", "/v1/resources", body=request
+            )
+            if validate_create_receipt(request, response):
+                initial_replays.append(f"{kind}/{name}")
+            # Reissue the identical create-only token, even after a fresh 201.
+            # A second fresh creation would violate idempotency.
+            replay = self.control_request(
+                SOURCE_CLUSTER, "PUT", "/v1/resources", body=request
             )
             require(
-                response.status == 201,
-                f"managed {kind}/{name} creation returned {response.status}: {response.document}",
+                validate_create_receipt(request, replay),
+                f"managed {kind}/{name} did not replay its original create",
             )
 
         def all_ready() -> dict[str, Any] | None:
@@ -1138,6 +1158,8 @@ class Campaign:
         self.record_step(
             "four-managed-profiles-ready",
             resource_count=len(inventory["resources"]),
+            initial_replays=initial_replays,
+            verified_create_replays=len(PROFILES),
             profiles=[kind for kind, _name in PROFILES],
         )
 

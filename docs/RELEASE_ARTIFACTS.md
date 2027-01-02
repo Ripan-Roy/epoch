@@ -58,6 +58,25 @@ The workflow is tag-only, has no `workflow_dispatch` publication entry point,
 and uses narrowly scoped job permissions. The Pages workflow still deploys
 only from `main`; pull requests may build its artifact but cannot deploy it.
 
+## Verified beta.12 images
+
+[Release workflow](https://github.com/Ripan-Roy/epoch/actions/runs/53283181361) published these Linux amd64/arm64
+indexes from `077ebc3a44051a0d11f27da9e7536e4c9a56c41c` on 2 January 2027.
+Use `IMAGE@DIGEST` to select an immutable index.
+
+| Image | Manifest digest |
+|---|---|
+| `ghcr.io/ripan-roy/epoch-node` | `sha256:3b8a3af36b1428a60974453ec426fbd141449692e01b3548bf1771d9ab08d430` |
+| `ghcr.io/ripan-roy/epoch-control` | `sha256:8bf05d03bd7c99a6d73d900ac41f7bb05efeaf3e3f557df52fbb67ba64d272eb` |
+| `ghcr.io/ripan-roy/epoch-operator` | `sha256:5e0f2eab64e65e73ec8238b17a52a8f4c410e940afc081f292005d0f2adebee5` |
+| `ghcr.io/ripan-roy/epoch-cli` | `sha256:2b3d9112779c409dbd242d8e720c372fb2f5566e21715d9c8718284420275bd7` |
+| `ghcr.io/ripan-roy/epoch-compat` | `sha256:15008607fa6f6971cacafac5299fbd6febdec459c4e6147896bde20445e5f020` |
+
+Independent checks verified each index signature and build provenance,
+both runtime configurations per index, and all ten [SPDX downloads](https://github.com/Ripan-Roy/epoch/releases/tag/v0.2.0-beta.12)
+against their asset checksums and signed platform predicates. These checks
+cover the published content. A clean-cluster deployment by digest remains open.
+
 ## Verify before use
 
 Choose a concrete tag and resolve the manifest digest. Do not copy a digest

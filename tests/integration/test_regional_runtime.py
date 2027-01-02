@@ -21,6 +21,33 @@ MODULE_SPEC.loader.exec_module(regional_runtime)
 
 
 class RegionalRuntimeContractTest(unittest.TestCase):
+    def test_create_reconstruction_does_not_allow_a_second_fresh_create(self) -> None:
+        cluster = mock.Mock()
+        resource = regional_runtime.MANAGED_RESOURCE
+        request = regional_runtime.managed_resource_request(
+            resource, regional_runtime.MANAGED_STREAM_SHARDS
+        )
+        document = {
+            "resource": {**request["resource"], "generation": 1},
+            "created": True,
+            "changed": True,
+            "replayed": True,
+        }
+        cluster.control_request.return_value = regional_runtime.HttpResponse(
+            200, document, {}
+        )
+        regional_runtime.create_managed_resource(cluster, resource)
+        regional_runtime.replay_managed_resource(cluster, resource)
+        cluster.control_request.return_value = regional_runtime.HttpResponse(
+            201, {**document, "replayed": False}, {}
+        )
+        with self.assertRaises(AssertionError):
+            regional_runtime.replay_managed_resource(cluster, resource)
+        self.assertEqual(
+            cluster.control_request.call_args_list,
+            [mock.call("PUT", "/v1/resources", request)] * 3,
+        )
+
     def test_real_parallel_allocations_stay_unique_across_calls(self) -> None:
         with ThreadPoolExecutor(max_workers=8) as executor:
             allocated = list(executor.map(regional_runtime.allocate_ports, [3] * 16))

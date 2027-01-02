@@ -6,8 +6,19 @@ notes explicitly list additional verified artifacts.
 
 ## Unreleased
 
+### Managed create verification
+
+- Validate both fresh and replayed create receipts against the exact resource,
+  generation, governance and placement across Kubernetes, regional runtime
+  and controller failover campaigns. Kubernetes reissues all four original
+  create tokens and requires replay before checking placement and recovery.
+
+## [0.2.0-beta.12] - 2027-01-02
+
 ### Beta.12 delivery checks
 
+- Treat an election during a server-sampled Catalog read barrier as retryable
+  unavailability. Stale writes remain conflicts and reads still require quorum.
 - Regenerate Python management bindings with grpcio-tools 1.86.1 and retain
   exact generated-file and TLS wire checks. Refresh console and Rust dependencies.
 - Update the OpenTelemetry Go SDK to 1.47.0 and Kafka Java conformance to
@@ -198,8 +209,6 @@ notes explicitly list additional verified artifacts.
   includes committed learner membership, preserving safe replacement and
   same-volume reopen. Weak worker feedback channels avoid an actor ownership
   cycle during shutdown.
-
-## [0.2.0-beta.12] - 2026-10-04
 
 ### Added
 

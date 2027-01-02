@@ -169,6 +169,49 @@ class OwnerEvidenceContractTest(unittest.TestCase):
         )
         fleet.close.assert_called_once_with()
 
+    def test_concurrent_creates_bind_each_receipt_to_its_writer(self) -> None:
+        resources = [
+            control_ha.regional.Resource("cache", f"writer-{i}") for i in range(5)
+        ]
+        bodies = [control_ha.regional.managed_resource_request(r) for r in resources]
+
+        def receipt(index, replayed):
+            return control_ha.regional.HttpResponse(
+                200 if replayed else 201,
+                {
+                    "resource": {**bodies[index]["resource"], "generation": 1},
+                    "created": True,
+                    "changed": True,
+                    "replayed": replayed,
+                },
+                {},
+            )
+
+        for wrong_writer in (False, True):
+            with self.subTest(wrong_writer=wrong_writer):
+                # The first Catalog response can already be a replay. The
+                # four fresh receipts and every explicit retry remain strict.
+                first = [receipt(i, i == 0) for i in range(5)]
+                if wrong_writer:
+                    first[0] = receipt(1, True)
+                fleet = self.initial_fleet([[item] for item in first])
+                fleet.http_resources = resources
+                fleet.resources = []
+                fleet.all_desired = mock.Mock(
+                    side_effect=RuntimeError("visibility probe")
+                )
+                if wrong_writer:
+                    with self.assertRaises(AssertionError):
+                        control_ha.OwnerFleet.create_and_replay(fleet)
+                    fleet.all_desired.assert_not_called()
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "visibility probe"):
+                        control_ha.OwnerFleet.create_and_replay(fleet)
+                for controller, body in zip(fleet.controllers, bodies, strict=True):
+                    controller.request.assert_called_once_with(
+                        "PUT", "/v1/resources", body
+                    )
+
     def test_first_concurrent_put_failure_is_not_hidden_by_a_mutation_retry(
         self,
     ) -> None:

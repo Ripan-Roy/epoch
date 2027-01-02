@@ -18,6 +18,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable
 
+from managed_create import matches_create
+
 
 def load_fixture(name: str, path: Path) -> Any:
     specification = importlib.util.spec_from_file_location(name, path)
@@ -520,7 +522,8 @@ class OwnerFleet:
                     zip(self.controllers, bodies, strict=True),
                 )
             )
-        assert all(response.status == 201 for response in responses), responses
+        for body, response in zip(bodies, responses, strict=True):
+            assert matches_create(body, response), response
         for resource in self.resources:
             body = managed_request(resource)
             if resource.kind == "cache":
@@ -534,15 +537,13 @@ class OwnerFleet:
                     "durability": "quorum_durable",
                 }
             response = self.select_control().request("PUT", "/v1/resources", body)
-            assert response.status == 201, response
+            assert matches_create(body, response), response
         self.all_desired()
         self.mark("concurrent_http_writes_visible_everywhere")
         for body in bodies:
             for controller in self.controllers:
                 response = controller.request("PUT", "/v1/resources", body)
-                assert (
-                    response.status == 200 and response.document.get("replayed") is True
-                ), response
+                assert matches_create(body, response, require_replay=True), response
             conflicting = json.loads(json.dumps(body))
             conflicting["resource"]["spec"]["shard_count"] = 2
             response = self.select_control().request(
@@ -818,9 +819,7 @@ class OwnerFleet:
             body = regional.managed_resource_request(resource)
             for controller in self.controllers:
                 response = controller.request("PUT", "/v1/resources", body)
-                assert (
-                    response.status == 200 and response.document.get("replayed") is True
-                ), response
+                assert matches_create(body, response, require_replay=True), response
         for rejection in self.result["observations"]["stale_guard_rejections"]:
             if not guard_outcome_is_persistent(rejection["command_kind"]):
                 continue

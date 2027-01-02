@@ -1,30 +1,15 @@
 # Epoch Delivery Checklist
 
 **Last reviewed:** 2 January 2027
-**Current published release:** `v0.2.0-beta.11`
-**Current release target:** `v0.2.0-beta.12`
-**Current core target:** exact-main SDK/release verification, Catalog read-path efficiency, and native persistent Stream APIs
 
-**Main verification update (9 November 2026):** PR #166 merged at `7aead5d`
-after all 14 PR CI jobs passed. Its exact-main CI `42285904411` failed on a
-controller metrics-port collision and a large-page setup commit timeout;
-Pages passed. [The certification repair](CONTROL_HA_CERTIFICATION.md#merged-main-verification-repair-9-november-2026)
-preserves all fault phases, inventories and limits. Fresh PR/main evidence and
-beta.12 publication remain open; a passing PR does not replace main proof.
+**Current published release:** [v0.2.0-beta.12](https://github.com/Ripan-Roy/epoch/releases/tag/v0.2.0-beta.12)
 
-**Follow-up verification (10 November 2026):** The first PR #178 run passed
-all eleven base jobs and the five-controller campaign, but the three-controller
-SDK preparation failed on a paged inventory read. The deterministic regression
-and bounded, context-preserving whole-scan recovery are documented in
-[the inventory repair](CONTROL_HA_CERTIFICATION.md#concurrent-inventory-read-recovery-10-november-2026).
+**Current core target:** native persistent Stream APIs and the SDK version matrix
 
-**Release follow-up (2 January 2027):** PR #178 merged at `b7e7641`.
-[Main CI 42987056784](https://github.com/Ripan-Roy/epoch/actions/runs/42987056784)
-failed the Rust audit and mounted-WAL smoke test. PR #207 merged at `c435279`
-and passed [all 14 main jobs](https://github.com/Ripan-Roy/epoch/actions/runs/53269692783)
-and [Pages](https://github.com/Ripan-Roy/epoch/actions/runs/53269692779).
-The Docker lifecycle repair and OpenTelemetry and Kafka updates require
-another complete run on the final main commit before tagging.
+[PR #182](https://github.com/Ripan-Roy/epoch/pull/182) closed the release blockers on 2 January 2027.
+The [release checklist](#release-checklist) links the final main commit,
+verification runs, and published artifacts. The bounded controller and SDK
+campaigns do not establish a production SLO or mixed-version compatibility.
 
 This is the operational checklist for turning PRD scope into verified,
 releasable increments. [PRD.md](PRD.md) owns product scope,
@@ -60,7 +45,7 @@ protected-branch evidence agree.
 | G7 | Data services and integrations | 🟡 | Schemas, pipes, connectors, target execution, checkpoints, transaction boundaries | Replicated schemas/validation, transforms/enrichment, MQTT state, catalogs/endpoints, connector checkpoints/replay, leader-owned signed/Epoch/API/function/managed-target execution, HTTP/CloudEvents polling, and bounded immutable-object/PostgreSQL/MySQL/Kafka readers are implemented. Their pinned S3-compatible/database/broker conformance passes exact-main CI `34401493735`; private egress, live Azure/GCS identity, load/soak, and broader crash certification remain open. |
 | G8 | Managed operations | 🟡 | Durable Go reconciliation, operator, autoscaling, backup, metering, billing, private networking | Managed desired/status/tombstone/operation state is now Rust-Catalog replicated behind linearizable reads and a lease-fenced active Go owner. The operator renders three anti-affined control replicas, staged legacy import/scale-up (including deterministic unqualified-key translation), and a two-instance PDB alongside 3–1,024 physical nodes, independent three/five-voter placements, backup/restore, guarded upgrade, learner-first replacement, automatic repair/rebalance, and durable audit journals. Protected multi-control chaos, Catalog capacity/sharding and public operation retention, Kubernetes topology attestation, cloud CSI, autoscaling, metering/billing, and private networking remain open. |
 | G9 | Geo | ⬜ | Replication, RPO/RTO, promotion, failback, residency, split-brain drills | Not implemented |
-| G10 | Release readiness | 🟡 | Synchronized versions, CI, Pages, notes, verified tag provenance, artifacts, security and compatibility statements | `v0.2.0-beta.11` is published from exact `main` commit `f2c5381`; CI `34781777502`, Pages `34781777485`, and tag verification `34788472020` passed with five OCI manifests and ten platform SBOMs. The control-HA milestone merged in PR #134 at `36dab1f`; all 11 main CI jobs `37143501331` and Pages `37143501271` passed, including live Kubernetes evidence. The synchronized beta.12 candidate includes curated notes and current deployment/docs tags; protected release-commit CI/Pages, tag verification, and artifacts remain. Raw signed binaries, package-manager artifacts, clean-cluster digest-pull evidence, and GA operating evidence stay open. |
+| G10 | Release readiness | 🟡 | Synchronized versions, CI, Pages, notes, verified tag provenance, artifacts, security and compatibility statements | [Beta.12](#release-checklist) shipped from `077ebc3` with five signed OCI manifests and ten platform SBOMs. Raw signed binaries, package-manager artifacts, clean-cluster digest-pull evidence, and GA operating evidence stay open. |
 
 ## Milestone readiness
 
@@ -111,38 +96,25 @@ complete.
 
 ## Current SDK delivery: management contracts and Catalog recovery
 
-The clean `dc8e44f` whole-feature candidate passes `make check build`, fresh
-seven-method Java/Python TLS/mTLS probes, the required three-language real-socket
-unknown-outcome matrix, and the complete local three/five-controller Catalog
-campaign. The latter exited zero and independently verifies all 516 receipts;
-manifest SHA-256 is
-`b2d91b5b489d851544fb7a14e3a8eb77a9b1a7e7a51bd355c594dc9f40a4d228`.
-PR #152 subsequently merged at `3f18779` after all 14 protected
-[PR CI jobs](https://github.com/Ripan-Roy/epoch/actions/runs/39912713868)
-and [Pages checks](https://github.com/Ripan-Roy/epoch/actions/runs/39912713760)
-passed. Its complete downloaded SDK bundle independently verifies all 516
-receipts, with manifest SHA-256
-`9dc49e92455c8e83df9f56e79d3cb3c0cfca1bc9e731e3dc8c2f7148cacdc50f`.
-The first merged-main audits then reported Zod, ctutils, and Tokio advisories;
-the follow-up patches them without weakening those gates. Rows remain candidate
-delivery until fresh exact-main CI and main-only Pages pass. This does not
-close native persistent data RPCs, the full SDK version matrix, or the PRD.
+[PR #152](https://github.com/Ripan-Roy/epoch/pull/152) introduced the public management SDKs.
+After dependency and recovery fixes, the release commit passed both fleets
+and the aggregate. The downloaded three-controller bundle contained 221
+receipts and the five-controller bundle contained 295. All 516 independently
+verified against the release commit. Full manifest SHA-256:
 
-PR #166's initial protected CI and independent 516-receipt verification passed,
-but a fresh October 26 advisory audit found additional transitive Zstandard
-issues. The combined follow-up fixes the complete graph, verifies its temporary
-source patch, and updates RabbitMQ conformance to Java 5.37.0. Its new exact-head
-runtime and main gates must pass; the earlier green run does not certify these
-changes. See [dependency security](DEPENDENCY_SECURITY.md).
+`168f05ad53459eedd63106ab0e467ef995acbda1af7d4398babd48693cfdaa12`
+
+See [control HA certification](CONTROL_HA_CERTIFICATION.md) for the fault matrix
+and [dependency security](DEPENDENCY_SECURITY.md) for the audit history.
 
 | ID | Checklist item | Boundary | State | Evidence / acceptance |
 |---|---|---|---:|---|
-| SDK-01 | Implement all seven management methods | Public Go + Java + Python | 🟡 | Generated messages, typed receipts, explicit trust/deadlines, full unsigned cursors, original token/OCC-preserving bounded failover, and all three TLS/mTLS wire suites pass locally. |
-| SDK-02 | Expose safe manually acknowledged watches | Public SDKs + application checkpoint | 🟡 | Fsynced scanned checkpoints precede ACK; actual owner loss reconnects without reset, and real expired nonzero checkpoints return `ABORTED` with no page/ACK/rewrite in both fleets. |
-| SDK-03 | Prove original outcomes through real faults | Go controllers + Rust Catalog | 🟡 | All three clients pass actual Catalog-leader lost responses, exact token/creation witnesses at every live endpoint, quorum loss/recovery, and full same-volume reopen; all native matrix checks remain. See [proof](MANAGEMENT_SDK.md#complete-local-catalog-evidence--5-october-2026). |
-| SDK-04 | Enforce generated and response boundaries | SDK + compiler tooling | 🟡 | Strict Python response/JSON validation, 86 tests and whole-package typing; checksum-pinned local Java generation, exact freshness, 69 Java tests, and all-language quality/build pass. |
-| SDK-05 | Require both complete fleets in protected CI | GitHub Actions + independent verifier | 🟡 | PR #152 passes both complete fleets and the protected aggregate; the downloaded 516-receipt bundle independently verifies. Every native/SDK fault and real stale checkpoint remains required. Fresh merged-main delivery is separate and must pass after the dependency-audit fix. |
-| SDK-06 | Publish exact examples and explicit limits | Documentation + Pages | 🟡 | Compiled/strictly typed Go/Java/Python sources are embedded in docs; full local docs build passes. Main-only publication and visual/browser QA remain unverified. Examples are compile-only, not the actual Catalog probes. |
+| SDK-01 | Implement all seven management methods | Public Go + Java + Python | ✅ | Generated messages, typed receipts, explicit trust/deadlines, full unsigned cursors, original token/OCC-preserving bounded failover, and all three TLS/mTLS wire suites passed on the release commit. |
+| SDK-02 | Expose safe manually acknowledged watches | Public SDKs + application checkpoint | ✅ | Fsynced scanned checkpoints precede ACK; actual owner loss reconnects without reset, and real expired nonzero checkpoints return `ABORTED` with no page/ACK/rewrite in both fleets. |
+| SDK-03 | Prove original outcomes through real faults | Go controllers + Rust Catalog | ✅ | All three clients pass actual Catalog-leader lost responses, exact token/creation witnesses at every live endpoint, quorum loss/recovery, and full same-volume reopen; all native matrix checks remain. See [proof](MANAGEMENT_SDK.md#complete-local-catalog-evidence--5-october-2026). |
+| SDK-04 | Enforce generated and response boundaries | SDK + compiler tooling | ✅ | Strict Python response/JSON validation, 89 tests and whole-package typing; checksum-pinned local Java generation, exact freshness, 69 Java tests, and all-language quality/build pass. |
+| SDK-05 | Require both complete fleets in protected CI | GitHub Actions + independent verifier | ✅ | [Release CI](#release-checklist) passed both fleets and the protected aggregate. The independent verifier checked all 516 receipts. |
+| SDK-06 | Publish exact examples and explicit limits | Documentation + Pages | 🟡 | Compiled/strictly typed Go/Java/Python sources are embedded in docs; full local docs build passes. Main-only Pages deployed. Visual browser QA remains open. Examples are compile-only, not the actual Catalog probes. |
 
 ## Current control delivery: replicated metadata and multi-instance ownership
 
@@ -194,9 +166,7 @@ batch returned `ABORTED` / duplicate proposal after peer replication won the
 race. The new Rust Catalog fix joins only an independently verified identical
 payload and still waits for its original applied receipt. Its deterministic
 real-consensus regression was red before the fix and is now green, including
-conflicting-payload and nonleader-write rejection. The previous clean local
-capture is not proof of this changed Rust source: fresh-image local/protected
-matrix evidence and beta.12 publication remain open.
+conflicting-payload and nonleader-write rejection. The later [release verification](#release-checklist) used the rebuilt image and covered both fleets.
 
 ## Current compatibility delivery: Redis, Kafka, and RabbitMQ
 
@@ -718,38 +688,28 @@ matrix evidence and beta.12 publication remain open.
 
 ## Release checklist
 
-The separate SDK contract branch is not part of the frozen control-HA release
-candidate. Its Go seven-method management client, typed receipts, trust,
-failover/cancellation, governance filters, acknowledged watches, real mTLS wire
-fixture, and compiled example pass local client tests. Python response-shape
-and whole-package typing checks also pass locally. Python's seven-method client
-adds bounded calls, typed receipts, cancellation, and acknowledged watches;
-21 real-gRPC regression groups plus the TLS-1.3-only Go fixture pass locally.
-Python gRPC relies on the enforced server TLS minimum. Candidate Pages embeds
-all three exact compiled/strictly typed examples. Java adds pinned generated
-contracts, 17 client/safety tests, immutable receipts, unsigned cursor validation,
-manual watch flow control, and seven real Go TLS 1.3/mTLS calls with client-side
-TLS 1.2 refusal. Actual public-SDK Catalog fault evidence and protected delivery remain open; these results close
-neither CTRL-001 nor DX-001. See [MANAGEMENT_SDK.md](MANAGEMENT_SDK.md).
+The annotated [beta.12 tag](https://github.com/Ripan-Roy/epoch/releases/tag/v0.2.0-beta.12) points to
+[`077ebc3a44051a0d11f27da9e7536e4c9a56c41c`](https://github.com/Ripan-Roy/epoch/commit/077ebc3a44051a0d11f27da9e7536e4c9a56c41c).
+The release includes all seven management methods in Go, Java, and Python.
+The [SDK guide](MANAGEMENT_SDK.md) distinguishes the compiled examples from
+the real fault probes. CTRL-001, CTRL-002, and DX-001 retain open work.
 
-| Order | Release action | Required evidence | State for next release |
+| Order | Release action | Required evidence | Beta.12 |
 |---:|---|---|---:|
 | 1 | Select a completed, merged milestone boundary | Replicated control metadata and multi-instance reconciliation merged in PR #134 at `36dab1f`; main CI `37143501331` and Pages `37143501271` passed | ✅ |
 | 2 | Choose the next semantic prerelease version | `v0.2.0-beta.12` follows published beta.11 | ✅ |
 | 3 | Synchronize Rust, Go, Java, Python, TypeScript, SDK user agents, and lockfiles | `make release-check` and public-reference mutation tests pass at `0.2.0-beta.12` | ✅ |
 | 4 | Write curated, version-controlled release notes | [beta.12 notes](releases/v0.2.0-beta.12.md) cover behavior, migration/downgrade limits, evidence, security, artifacts, and production non-claims | ✅ |
-| 5 | Pass protected `main` CI and main-only Pages | Both workflow runs green at the release commit | ⬜ |
-| 6 | Verify the live docs show beta.12 notes and the control-HA operating guide | Public Pages bundle assertions | ⬜ |
-| 7 | Create an annotated tag at the exact current `main` commit | Local and remote commit IDs match | ⬜ |
-| 8 | Pass tag/version/main provenance workflow | Release-tag workflow green | ⬜ |
-| 9 | Publish the GitHub release from the checked-in notes | GitHub prerelease targets `v0.2.0-beta.12` | ⬜ |
-| 10 | Verify downloads and package claims | Five OCI manifests and ten platform SBOM assets match the notes; package-manager publication remains deferred | ⬜ |
+| 5 | Pass protected `main` CI and main-only Pages | [All 14 CI jobs](https://github.com/Ripan-Roy/epoch/actions/runs/53277598032), including the four-node Kubernetes restore, and [Pages deployment](https://github.com/Ripan-Roy/epoch/actions/runs/53277598060) passed | ✅ |
+| 6 | Verify published docs | [Live bundle](https://ripan-roy.github.io/epoch/) contains the beta.12 release notes link and control-HA guide | ✅ |
+| 7 | Create the annotated tag | Remote tag object `0da6cb7dda58ca685da806f565f3460cafae4feb` resolves to the release commit above | ✅ |
+| 8 | Pass tag/version/main provenance workflow | [All 17 release jobs](https://github.com/Ripan-Roy/epoch/actions/runs/53283181361) passed | ✅ |
+| 9 | Publish the GitHub prerelease | [Published notes](https://github.com/Ripan-Roy/epoch/releases/tag/v0.2.0-beta.12) match the version-controlled notes | ✅ |
+| 10 | Verify downloads and package claims | Both archives matched all 895 tracked files. [Five signed manifests](RELEASE_ARTIFACTS.md#verified-beta12-images) and ten SPDX downloads matched the verified attestations | ✅ |
 | 11 | Start the next `Unreleased` section | Changelog prepared for continued delivery | ✅ |
 
-This table tracks the `v0.2.0-beta.12` release candidate. Publication rows remain
-open until verified at the synchronized release commit, independently of the
-already-green feature merge. Completed beta.11 evidence remains recorded in
-G10 and the versioned release notes.
+Package-manager publication remains deferred. Repeat the checks for each
+new release commit and retain the previous version's evidence.
 
 ## Feature delivery template
 
