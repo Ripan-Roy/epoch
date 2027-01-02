@@ -97,8 +97,8 @@ def verify_minimatch_security(lockfile: str) -> None:
         raise ValueError("missing locked minimatch dependency")
     for value in versions:
         version = stable_version(value)
-        if (7, 0, 0) <= version < (11, 0, 1):
-            raise ValueError(f"minimatch {value} is vulnerable to GHSA-g3hv-75wg-m249")
+        if (7, 0, 0) <= version < (11, 0, 25):
+            raise ValueError(f"minimatch {value} is below the reviewed security floor")
 
 
 class ConsoleDependencySecurityTests(unittest.TestCase):
@@ -109,14 +109,15 @@ class ConsoleDependencySecurityTests(unittest.TestCase):
         for lockfile in (
             "packages:\n",
             "packages:\n  minimatch@10.2.6:\n",
-            "packages:\n  minimatch@11.0.1:\n  minimatch@7.0.0:\n",
-            "packages:\n  minimatch@11.0.1:\n  minimatch@11.0.0:\n",
+            "packages:\n  minimatch@11.0.25:\n  minimatch@7.0.0:\n",
+            "packages:\n  minimatch@11.0.25:\n  minimatch@11.0.0:\n",
             "packages:\n  'minimatch@10.2.6':\n",
-            "packages:\n  minimatch@11.0.1-rc.1:\n",
+            "packages:\n  minimatch@11.0.25:\n  minimatch@11.0.24:\n",
+            "packages:\n  minimatch@11.0.25-rc.1:\n",
         ):
             with self.subTest(lockfile=lockfile), self.assertRaises(ValueError):
                 verify_minimatch_security(lockfile)
-        verify_minimatch_security("packages:\n  minimatch@11.0.1:\n")
+        verify_minimatch_security("packages:\n  minimatch@11.0.25:\n")
 
     def test_major_override_is_limited_to_the_reviewed_lint_consumers(self) -> None:
         overrides = json.loads((ROOT / "package.json").read_text())["pnpm"]["overrides"]
@@ -126,14 +127,36 @@ class ConsoleDependencySecurityTests(unittest.TestCase):
         self.assertEqual(
             minimatch,
             {
-                "eslint>minimatch": "11.0.1",
-                "@eslint/config-array>minimatch": "11.0.1",
-                "@typescript-eslint/typescript-estree>minimatch": "11.0.1",
+                "eslint>minimatch": "11.0.25",
+                "@eslint/config-array>minimatch": "11.0.25",
+                "@typescript-eslint/typescript-estree>minimatch": "11.0.25",
             },
         )
 
 
 class DependencySecurityGraphTests(unittest.TestCase):
+    def test_object_store_uses_reviewed_jiff_port(self) -> None:
+        packages = tomllib.loads((ROOT / "Cargo.lock").read_text())["package"]
+        names = {entry["name"] for entry in packages}
+        self.assertFalse({"chrono", "humantime"} & names)
+        stores = [entry for entry in packages if entry["name"] == "object_store"]
+        self.assertEqual(len(stores), 1)
+        self.assertNotIn("source", stores[0])
+        self.assertIn("jiff", stores[0]["dependencies"])
+        VERIFIER.verify_object_store()
+
+    def test_object_store_rejects_changed_or_unexpected_source(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = shutil.copytree(VERIFIER.OBJECT_STORE, Path(tmp) / "object_store")
+            extra = root / "build.rs"
+            extra.write_text("fn main() {}")
+            with self.assertRaises(VERIFIER.VerificationError):
+                VERIFIER.verify_object_store(root)
+            extra.unlink()
+            (root / "src/lib.rs").write_text("// replaced")
+            with self.assertRaises(VERIFIER.VerificationError):
+                VERIFIER.verify_object_store(root)
+
     def test_repository_compression_graph_has_no_vulnerable_parallel_versions(
         self,
     ) -> None:

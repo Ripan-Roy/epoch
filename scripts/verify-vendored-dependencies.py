@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the narrowly patched, offline MySQL dependency against its provenance.
-
-The official crate is retained byte-for-byte except for its normalized manifest's
-Zstandard requirement. This is not a general-purpose dependency vendor tool.
-"""
+"""Verify the patched MySQL and object store sources before compilation."""
 
 from __future__ import annotations
 
@@ -145,6 +141,35 @@ def validate_provenance(record: dict) -> dict[str, str]:
     return files
 
 
+OBJECT_STORE = ROOT / "third_party/object_store-0.14.3"
+OBJECT_STORE_SHA256 = "062302b93eb83e7933c5c9162b85ca174ea433b2ee9ff8983c65637dcd963758"
+
+
+def source_inventory(directory: Path, *, exclude: str | None = None) -> dict[str, str]:
+    if directory.is_symlink() or not directory.is_dir():
+        raise VerificationError("vendor root must be a real directory")
+    actual: dict[str, str] = {}
+    for path in directory.rglob("*"):
+        relative = safe_relative_path(path.relative_to(directory).as_posix())
+        mode = path.lstat().st_mode
+        if stat.S_ISLNK(mode):
+            raise VerificationError(f"symlink in vendor directory: {relative}")
+        if stat.S_ISDIR(mode):
+            continue
+        if not stat.S_ISREG(mode):
+            raise VerificationError(f"non-regular vendor file: {relative}")
+        if relative != exclude:
+            actual[relative] = sha256(path.read_bytes())
+    return actual
+
+
+def verify_object_store(directory: Path = OBJECT_STORE) -> None:
+    if inventory_digest(source_inventory(directory)) != OBJECT_STORE_SHA256:
+        raise VerificationError(
+            "object_store 0.14.3 source inventory or Jiff patch mismatch"
+        )
+
+
 def verify_vendor(directory: Path = VENDOR) -> None:
     if directory.is_symlink() or not directory.is_dir():
         raise VerificationError("vendor root must be a real directory")
@@ -157,18 +182,7 @@ def verify_vendor(directory: Path = VENDOR) -> None:
         raise VerificationError(f"unreadable provenance: {error}") from error
     expected = dict(validate_provenance(record))
     expected["Cargo.toml"] = PATCHED_MANIFEST_SHA256
-    actual: dict[str, str] = {}
-    for path in directory.rglob("*"):
-        relative = safe_relative_path(path.relative_to(directory).as_posix())
-        mode = path.lstat().st_mode
-        if stat.S_ISLNK(mode):
-            raise VerificationError(f"symlink in vendor directory: {relative}")
-        if stat.S_ISDIR(mode):
-            continue
-        if not stat.S_ISREG(mode):
-            raise VerificationError(f"non-regular vendor file: {relative}")
-        if relative != RECORD:
-            actual[relative] = sha256(path.read_bytes())
+    actual = source_inventory(directory, exclude=RECORD)
     if set(actual) != set(expected):
         missing = sorted(set(expected) - set(actual))
         extra = sorted(set(actual) - set(expected))
@@ -207,6 +221,8 @@ def main() -> int:
             print(f"Recorded authenticated {PREFIX} provenance")
         else:
             verify_vendor()
+            verify_object_store()
+            print("Verified object_store 0.14.3 with the reviewed Jiff patch")
             print(
                 f"Verified {PREFIX}: only the approved Zstandard manifest patch differs"
             )

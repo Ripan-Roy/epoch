@@ -7,3 +7,8 @@ sdk/java/src/generated/** linguist-generated=true
 # The offline provenance verifier checks every byte; do not reformat this file.
 third_party/mysql_common-0.37.3/src/** linguist-vendored=true
 third_party/mysql_common-0.37.3/src/lib.rs -whitespace
+
+third_party/object_store-0.14.3/** linguist-vendored=true
+third_party/object_store-0.14.3/LICENSE.txt -whitespace
+third_party/object_store-0.14.3/README.md -whitespace
+third_party/object_store-0.14.3/src/attributes.rs -whitespace

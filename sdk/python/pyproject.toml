@@ -20,13 +20,13 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-management = ["grpcio==1.84.0", "protobuf==7.35.1"]
+management = ["grpcio==1.86.1", "protobuf==7.37.1"]
 management-dev = [
-  "grpcio==1.84.0",
-  "protobuf==7.35.1",
-  "grpcio-tools==1.84.0",
+  "grpcio==1.86.1",
+  "protobuf==7.37.1",
+  "grpcio-tools==1.86.1",
   "grpc-stubs==1.53.0.6",
-  "types-protobuf==7.35.1.20260906",
+  "types-protobuf==7.37.0.20261223",
 ]
 
 [tool.setuptools.packages.find]

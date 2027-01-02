@@ -7,27 +7,21 @@ compression codec or MySQL binlog feature.
 
 ## Console lint dependency and reproducible HA verification
 
-The November 6 revalidation found the subsequently published
-[minimatch globparts-amplification advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249).
-The previous `10.2.6` copy is affected; the patched release is `11.0.1`.
-The existing Zod `4.6.6` override remains effective and unchanged. An older
-green CI run is not evidence against a newer advisory database.
-
-As reviewed on November 6, even ESLint `10.14.0`, config-array `0.23.5`, and
-typescript-estree `8.72.1` still request minimatch 10.x. No patched 10.x
-release or published compatible dependency chain is available. The workspace
-therefore temporarily pins `11.0.1` only for the three reviewed consumers:
+The workspace pins minimatch `11.0.25` for the three reviewed lint consumers
+to address [GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr)
+and earlier advisories. The lockfile also updates Vite, cross-spawn, both
+semver release lines and @isaacs/nonrecursive-glob-match. The scoped pins are
 `eslint>minimatch`, `@eslint/config-array>minimatch`, and
 `@typescript-eslint/typescript-estree>minimatch`. This is not a global override
-or an audit suppression; unrelated dependencies remain locked to their
-previous versions. Remove these scoped overrides once supported upstream
+or an audit suppression. Remove these scoped overrides once supported upstream
 requirements resolve the patched dependency and pass the same tests.
 
 Minimatch 11 changes the matcher implementation and removes APIs including
 `makeRe` and `matchOne`. The current consumers use the retained `Minimatch`
 constructor, `pattern`, `match` (including partial directory traversal), and
 `minimatch` function. Consumer-resolved tests exercise those APIs, braces,
-extglobs, negation and `flipNegate`, dotfiles, and the fixed bounded expansion.
+extglobs, negation and `flipNegate`, dotfiles, and the expansion limit. The matcher accepts 64
+patterns and rejects oversized expansions with a RangeError.
 A real ESLint discovery test compares every TypeScript/TSX source file against
 the filesystem and checks build/dependency ignores, so a silently skipped
 subtree cannot make lint appear green. Full console lint, typecheck, tests,
@@ -44,6 +38,29 @@ identities. Pinning the patch makes the environment reproducible without
 relaxing source/image/runtime identity comparisons or reusing old proof as a
 new runtime run. Other jobs that do not combine this runtime identity retain
 their existing Python requirement. Fresh exact-candidate CI remains required.
+
+## Object store timestamps
+
+Epoch uses the Apache `object_store` 0.14.3 release with a local Jiff port
+while [upstream issue 909](https://github.com/apache/arrow-rs-object-store/issues/909)
+remains open. This release drops humantime. The patch replaces Chrono in
+metadata, HTTP dates, request signing and credential expiry. Both dependencies
+are unmaintained (RUSTSEC-2026-0542 and RUSTSEC-2026-0543). Epoch keeps the
+version 1 cursor's millisecond rounding, including times before the Unix epoch.
+
+The source is [the published crate](https://static.crates.io/crates/object_store/object_store-0.14.3.crate)
+with SHA-256 `051c2a7c924939feca727590c50b06d1dbe6cd3842f017c5229980cfabbf9c89`.
+Only the normalized Cargo manifest, README, license, notice and src tree are
+vendored. Epoch replaced upstream mock credentials with synthetic test values
+and recalculated the localhost signing vector. Modified files have a first-line
+marker. Compare those files
+with the authenticated archive when reviewing the port. The offline verifier
+checks the full patched inventory before compilation.
+
+To test the upstream suite, copy the vendored directory outside the workspace
+and run `cargo test --lib --features aws,azure,gcp` there. Remove the patch,
+vendored tree and verification pin when a published release drops Chrono and
+passes the credential, cursor and live object-source checks.
 
 ## Zstandard migration
 

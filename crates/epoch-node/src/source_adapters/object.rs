@@ -531,6 +531,13 @@ async fn verify_checkpoint_object(
     }
 }
 
+// Version 1 cursors floor fractional milliseconds, including before 1970.
+// Jiff's as_millisecond truncates toward zero instead.
+fn cursor_millis(meta: &ObjectMeta) -> i64 {
+    i64::try_from(meta.last_modified.as_nanosecond().div_euclid(1_000_000))
+        .expect("Jiff's timestamp range fits i64 milliseconds")
+}
+
 fn same_checkpoint_object(meta: &ObjectMeta, cursor: &ObjectCursor) -> bool {
     if meta.size != cursor.size {
         return false;
@@ -541,7 +548,7 @@ fn same_checkpoint_object(meta: &ObjectMeta, cursor: &ObjectCursor) -> bool {
     if let Some(etag) = &cursor.etag {
         return meta.e_tag.as_ref() == Some(etag);
     }
-    meta.last_modified.timestamp_millis() == cursor.last_modified_ms
+    cursor_millis(meta) == cursor.last_modified_ms
 }
 
 async fn get_immutable(store: &dyn ObjectStore, object: &ObjectMeta) -> Result<Vec<u8>, String> {
@@ -650,7 +657,7 @@ fn encode_cursor(source: &str, object: &ObjectMeta) -> Result<String, String> {
         etag: object.e_tag.clone(),
         object_version: object.version.clone(),
         size: object.size,
-        last_modified_ms: object.last_modified.timestamp_millis(),
+        last_modified_ms: cursor_millis(object),
     })
     .map_err(|error| format!("object cursor encoding failed: {error}"))
 }
@@ -746,6 +753,29 @@ mod tests {
         })
         .unwrap();
         assert!(parse_cursor(&foreign, &source.source_identity).is_err());
+    }
+
+    #[test]
+    fn timestamp_only_checkpoints_keep_v1_millisecond_boundaries() {
+        for (instant, millis) in [
+            ("1969-12-31T23:59:59.999999999Z", -1),
+            ("1970-01-01T00:00:00.000999Z", 0),
+            ("2026-01-01T01:00:00.123456+01:00", 1_767_225_600_123),
+        ] {
+            let meta = ObjectMeta {
+                location: Path::from("events/1"),
+                last_modified: instant.parse().unwrap(),
+                size: 1,
+                version: None,
+                e_tag: None,
+            };
+            let mut cursor =
+                parse_cursor(&encode_cursor("source", &meta).unwrap(), "source").unwrap();
+            assert_eq!(cursor.last_modified_ms, millis);
+            assert!(same_checkpoint_object(&meta, &cursor));
+            cursor.last_modified_ms += 1;
+            assert!(!same_checkpoint_object(&meta, &cursor));
+        }
     }
 
     #[tokio::test]

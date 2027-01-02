@@ -24,7 +24,7 @@ const consumers = [
 for (const [name, consumerRequire] of consumers) {
   test(`${name} resolves patched minimatch and retains its actual matching API`, () => {
     const version: string = consumerRequire("minimatch/package.json").version;
-    assert.equal(version, "11.0.1");
+    assert.equal(version, "11.0.25");
     const { Minimatch, minimatch } = consumerRequire("minimatch");
     const matcher = new Minimatch("src/**/*.{ts,tsx}", { dot: true });
     assert.equal(matcher.pattern, "src/**/*.{ts,tsx}");
@@ -39,14 +39,15 @@ for (const [name, consumerRequire] of consumers) {
     assert.equal(new Minimatch("!dist/**", { flipNegate: true }).match("dist/main.ts"), true);
     assert.equal(minimatch("src/main.ts", "src/@(main|index).ts"), true);
 
-    // The fixed optimization bounds expansion before quadratic globpart work.
-    // Only exercise this after the version guard; old copies must not allocate
-    // the deliberately pathological pattern during a RED-first test run.
-    const bounded = new Minimatch(Array(30).fill("**/../a/b").join("/"), {
-      optimizationLevel: 2,
-      braceExpandMax: 64,
-    });
-    assert.equal(bounded.set.length, 64);
+    // At the configured limit all expansions work. Beyond it the matcher
+    // rejects the pattern instead of silently dropping possible matches.
+    const expand = (count: number) =>
+      new Minimatch(Array(count).fill("**/../a/b").join("/"), {
+        optimizationLevel: 2,
+        braceExpandMax: 64,
+      });
+    assert.equal(expand(6).set.length, 64);
+    assert.throws(() => expand(30), { name: "RangeError", message: /too many patterns/ });
   });
 }
 

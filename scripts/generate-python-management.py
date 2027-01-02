@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "spec/proto"
 OUTPUT = ROOT / "sdk/python/src/epoch_sdk/_generated"
 NAMESPACE = "epoch_sdk._generated."
-PINNED = {"grpcio-tools": "1.84.0", "grpcio": "1.84.0", "protobuf": "7.35.1"}
+PINNED = {"grpcio-tools": "1.86.1", "grpcio": "1.86.1", "protobuf": "7.37.1"}
 
 
 def generate() -> dict[Path, str]:
