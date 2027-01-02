@@ -55,11 +55,14 @@ until the next release. The beta.12 packages predate this operation.
 | SDK source | Node source | Contract and coverage |
 | --- | --- | --- |
 | Go, Java, Python at this revision | Same revision | All three consume the Rust wire fixture over HTTP. The regional Python campaign appends during a live session and resumes. |
-| This revision | beta.12 | Follow unavailable. Surface the HTTP failure and choose bounded fetch explicitly if appropriate. |
-| beta.12 | This revision | Existing v1 fetch is unchanged. The older SDKs have no Follow method. |
+| This revision | beta.12 | All three clients fetched the record. Follow returned HTTP 404 with zero callbacks. |
+| beta.12 | This revision | All three released clients fetched the record with linearizable read evidence. These clients have no Follow method. |
 
-Only the same-revision row has Follow tests. Mixed-version rolling upgrades
-and persistent writes remain open. Custom unary transports continue to support
+The two mixed pairs were checked locally against three voters built from
+the same server revision per cluster, using the beta.12 tag and the Follow
+candidate. Each test read a single committed record at offset zero. These
+are manual checks. Automated version testing, rolling upgrades with
+different node versions and persistent writes remain open. Custom unary transports continue to support
 existing calls. Use the built-in HTTP transports for Follow.
 
 | RegionalStreamClient | Example call for the first session |

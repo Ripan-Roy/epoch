@@ -831,10 +831,24 @@ def assert_managed_governance(
         assert catalog.document.get("governance") == governed.get("governance"), catalog
 
 
+def submit_managed_create(
+    cluster: RegionalCluster, request: dict[str, Any], *, require_replay: bool = False
+) -> None:
+    # /healthz can succeed before the Catalog elects a leader. An unavailable
+    # response does not establish whether a mutation committed. Reuse the
+    # exact request, including its token and create-only generation fence.
+    response = cluster.control_request("PUT", "/v1/resources", request)
+    for delay in (0.1, 0.2, 0.4, 0.8, 1.6, 3.2):
+        if response.status != 503 or response.document.get("code") != "unavailable":
+            break
+        time.sleep(delay)
+        response = cluster.control_request("PUT", "/v1/resources", request)
+    assert matches_create(request, response, require_replay=require_replay), response
+
+
 def create_managed_resource(cluster: RegionalCluster, resource: Resource) -> None:
     request = managed_resource_request(resource, MANAGED_STREAM_SHARDS)
-    response = cluster.control_request("PUT", "/v1/resources", request)
-    assert matches_create(request, response), response
+    submit_managed_create(cluster, request)
 
 
 def create_managed_cache(cluster: RegionalCluster, resource: Resource) -> None:
@@ -850,8 +864,7 @@ def create_managed_cache(cluster: RegionalCluster, resource: Resource) -> None:
         "eviction": "all_keys_lru",
         "durability": "quorum_durable",
     }
-    response = cluster.control_request("PUT", "/v1/resources", request)
-    assert matches_create(request, response), response
+    submit_managed_create(cluster, request)
     managed = wait_for_managed_placement(
         cluster, resource, "ready", 3, expected_shards=1
     )
@@ -868,8 +881,7 @@ def create_managed_cache(cluster: RegionalCluster, resource: Resource) -> None:
 
 def prove_capacity_rejection(cluster: RegionalCluster) -> None:
     request = managed_resource_request(CAPACITY_REJECTED_RESOURCE, 15)
-    response = cluster.control_request("PUT", "/v1/resources", request)
-    assert matches_create(request, response), response
+    submit_managed_create(cluster, request)
     canonical_name = "acme/shop/dev/core/stream/" + CAPACITY_REJECTED_RESOURCE.name
 
     def rejected() -> bool:
@@ -898,8 +910,7 @@ def prove_capacity_rejection(cluster: RegionalCluster) -> None:
 
 def replay_managed_resource(cluster: RegionalCluster, resource: Resource) -> None:
     request = managed_resource_request(resource, MANAGED_STREAM_SHARDS)
-    response = cluster.control_request("PUT", "/v1/resources", request)
-    assert matches_create(request, response, require_replay=True), response
+    submit_managed_create(cluster, request, require_replay=True)
 
 
 def wait_for_managed_placement(
