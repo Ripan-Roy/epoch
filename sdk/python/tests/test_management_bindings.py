@@ -5,9 +5,11 @@ import os
 import pickle
 import re
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -98,6 +100,36 @@ class ManagementBindingTest(unittest.TestCase):
         )
         self.assertEqual(pickle.loads(pickle.dumps(request)), request)
 
+    def test_generator_pins_match_runtime_and_development_extras(self):
+        generator = runpy.run_path(str(ROOT / "scripts/generate-python-management.py"))
+        pins = generator["PINNED"]
+        with (ROOT / "sdk/python/pyproject.toml").open("rb") as metadata:
+            extras = tomllib.load(metadata)["project"]["optional-dependencies"]
+
+        self.assertEqual(set(pins), {"grpcio", "grpcio-tools", "protobuf"})
+        self.assertEqual(pins["grpcio"], pins["grpcio-tools"])
+        self.assertEqual(service.GRPC_GENERATED_VERSION, pins["grpcio-tools"])
+        for package, version in pins.items():
+            requirement = f"{package}=={version}"
+            self.assertIn(requirement, extras["management-dev"])
+            if package != "grpcio-tools":
+                self.assertIn(requirement, extras["management"])
+
+    def test_regeneration_rejects_each_mismatched_package_before_protoc(self):
+        generator = runpy.run_path(str(ROOT / "scripts/generate-python-management.py"))
+        pins = generator["PINNED"]
+        for package, version in pins.items():
+            with self.subTest(package=package):
+                installed = {**pins, package: "999.0.0"}
+                with (
+                    patch("importlib.metadata.version", side_effect=installed.__getitem__),
+                    patch("subprocess.run") as protoc,
+                    self.assertRaises(SystemExit) as error,
+                ):
+                    generator["generate"]()
+                self.assertEqual(str(error.exception), f"generation requires {package}=={version}")
+                protoc.assert_not_called()
+
     def test_regeneration_is_exact_and_uses_the_pinned_compiler(self):
         completed = subprocess.run(
             [sys.executable, str(ROOT / "scripts/generate-python-management.py"), "--check"],
@@ -108,6 +140,28 @@ class ManagementBindingTest(unittest.TestCase):
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertIn("bindings match the pinned contract", completed.stdout)
+
+    def test_check_reports_stale_and_missing_bindings_without_rewriting(self):
+        generator = runpy.run_path(str(ROOT / "scripts/generate-python-management.py"))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = shutil.copytree(generator["OUTPUT"], root / "generated")
+            stale = output / "epoch/v1/regional_admin_pb2_grpc.py"
+            missing = output / "epoch/v1/common_pb2.pyi"
+            changed = stale.read_bytes() + b"# drift\n"
+            stale.write_bytes(changed)
+            missing.unlink()
+            with (
+                patch.dict(generator["main"].__globals__, {"ROOT": root, "OUTPUT": output}),
+                patch.object(sys, "argv", ["generate-python-management.py", "--check"]),
+                self.assertRaises(SystemExit) as error,
+            ):
+                generator["main"]()
+            self.assertIn("stale Python management bindings", str(error.exception))
+            self.assertIn(str(stale.relative_to(root)), str(error.exception))
+            self.assertIn(str(missing.relative_to(root)), str(error.exception))
+            self.assertEqual(stale.read_bytes(), changed)
+            self.assertFalse(missing.exists())
 
     def test_regeneration_rejects_unexpected_generated_source(self):
         generator = runpy.run_path(str(ROOT / "scripts/generate-python-management.py"))

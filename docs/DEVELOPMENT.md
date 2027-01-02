@@ -73,9 +73,14 @@ make install-go-protobuf-tools
 python3 scripts/generate-java-management.py --install-plugin "$PWD/.cache/grpc-java-1.84.0"
 ```
 
-`grpcio`/`grpcio-tools` 1.84.0 and Protobuf 7.35.1 produce the management
-bindings; `grpc-stubs` 1.53.0.6 and `types-protobuf` 7.35.1.20260906 support
-strict typing. `make generate` generates Go, Java, and Python, and
+Python management uses `grpcio` and `grpcio-tools` 1.86.1 with the Protobuf
+7.37.1 runtime. `grpc-stubs` 1.53.0.6 and `types-protobuf` 7.37.0.20261223
+support strict typing. When upgrading, update both extras in
+`sdk/python/pyproject.toml` and the matching pins in
+`scripts/generate-python-management.py`. Reinstall the extras, run
+`python scripts/generate-python-management.py`, then verify with `--check`.
+The bundled protoc determines the version in generated message headers.
+`make generate` generates Go, Java, and Python, and
 `make generate-check` rejects stale bindings in all three languages. Java uses
 Buf 1.72.0, local Protobuf 35.1 / gRPC 1.84.0 compilers, and matching
 runtime libraries. The installer supports Linux x86-64/arm64 and macOS
