@@ -1,3 +1,4 @@
+// Modified by Epoch: migrate timestamp handling to Jiff (RUSTSEC-2026-0543).
 // Licensed to the Apache Software Foundation (ASF) under one
 // or more contributor license agreements.  See the NOTICE file
 // distributed with this work for additional information
@@ -20,7 +21,7 @@
 use crate::multipart::PartId;
 use crate::path::Path;
 use crate::{ListResult, ObjectMeta, Result};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize)]
@@ -69,7 +70,7 @@ pub struct ListPrefix {
 pub struct ListContents {
     pub key: String,
     pub size: u64,
-    pub last_modified: DateTime<Utc>,
+    pub last_modified: Timestamp,
     #[serde(rename = "ETag")]
     pub e_tag: Option<String>,
 }

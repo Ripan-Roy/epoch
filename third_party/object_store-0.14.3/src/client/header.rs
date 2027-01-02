@@ -1,3 +1,4 @@
+// Modified by Epoch: migrate timestamp handling to Jiff (RUSTSEC-2026-0543).
 // Licensed to the Apache Software Foundation (ASF) under one
 // or more contributor license agreements.  See the NOTICE file
 // distributed with this work for additional information
@@ -19,7 +20,6 @@
 
 use crate::ObjectMeta;
 use crate::path::Path;
-use chrono::{DateTime, TimeZone, Utc};
 use http::HeaderMap;
 use http::header::{CONTENT_LENGTH, ETAG, LAST_MODIFIED};
 
@@ -68,7 +68,7 @@ pub(crate) enum Error {
     #[error("Invalid last modified '{}': {}", last_modified, source)]
     InvalidLastModified {
         last_modified: String,
-        source: chrono::ParseError,
+        source: jiff::Error,
     },
 
     #[error("Invalid content length '{}': {}", content_length, source)]
@@ -130,15 +130,14 @@ pub(crate) fn header_meta(
                 .to_str()
                 .map_err(|source| Error::BadHeader { source })?;
 
-            DateTime::parse_from_rfc2822(last_modified)
+            jiff::fmt::rfc2822::DateTimeParser::new().parse_timestamp(last_modified)
                 .map_err(|source| Error::InvalidLastModified {
                     last_modified: last_modified.into(),
                     source,
                 })?
-                .with_timezone(&Utc)
         }
         None if cfg.last_modified_required => return Err(Error::MissingLastModified),
-        None => Utc.timestamp_nanos(0),
+        None => jiff::Timestamp::UNIX_EPOCH,
     };
 
     let e_tag = match get_etag(headers) {

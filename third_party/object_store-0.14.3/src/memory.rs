@@ -1,3 +1,4 @@
+// Modified by Epoch: migrate timestamp handling to Jiff (RUSTSEC-2026-0543).
 // Licensed to the Apache Software Foundation (ASF) under one
 // or more contributor license agreements.  See the NOTICE file
 // distributed with this work for additional information
@@ -22,7 +23,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use bytes::Bytes;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use futures_util::{StreamExt, stream::BoxStream};
 use parking_lot::RwLock;
 
@@ -86,7 +87,7 @@ pub struct InMemory {
 #[derive(Debug, Clone)]
 struct Entry {
     data: Bytes,
-    last_modified: DateTime<Utc>,
+    last_modified: Timestamp,
     attributes: Attributes,
     e_tag: usize,
 }
@@ -94,7 +95,7 @@ struct Entry {
 impl Entry {
     fn new(
         data: Bytes,
-        last_modified: DateTime<Utc>,
+        last_modified: Timestamp,
         e_tag: usize,
         attributes: Attributes,
     ) -> Self {
@@ -126,7 +127,7 @@ impl Storage {
     fn insert(&mut self, location: &Path, bytes: Bytes, attributes: Attributes) -> usize {
         let etag = self.next_etag;
         self.next_etag += 1;
-        let entry = Entry::new(bytes, Utc::now(), etag, attributes);
+        let entry = Entry::new(bytes, Timestamp::now(), etag, attributes);
         self.overwrite(location, entry);
         etag
     }
@@ -207,7 +208,7 @@ impl ObjectStore for InMemory {
     ) -> Result<PutResult> {
         let mut storage = self.storage.write();
         let etag = storage.next_etag;
-        let entry = Entry::new(payload.into(), Utc::now(), etag, opts.attributes);
+        let entry = Entry::new(payload.into(), Timestamp::now(), etag, opts.attributes);
 
         match opts.mode {
             PutMode::Overwrite => storage.overwrite(location, entry),

@@ -1,4 +1,5 @@
 // Modified by Epoch: use synthetic credentials in test fixtures.
+// Modified by Epoch: migrate timestamp handling to Jiff (RUSTSEC-2026-0543).
 // Licensed to the Apache Software Foundation (ASF) under one
 // or more contributor license agreements.  See the NOTICE file
 // distributed with this work for additional information
@@ -28,7 +29,7 @@ use crate::util::{append_strict_query_pairs, hex_digest, hex_encode};
 use crate::{CredentialProvider, Result, RetryConfig};
 use async_trait::async_trait;
 use bytes::Buf;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use http::header::{AUTHORIZATION, HOST, HeaderMap, HeaderName, HeaderValue};
 use http::{Method, StatusCode};
 use percent_encoding::utf8_percent_encode;
@@ -99,11 +100,11 @@ impl AwsCredential {
         &self,
         crypto: &dyn CryptoProvider,
         to_sign: &str,
-        date: DateTime<Utc>,
+        date: Timestamp,
         region: &str,
         service: &str,
     ) -> Result<String> {
-        let date_string = date.format("%Y%m%d").to_string();
+        let date_string = date.strftime("%Y%m%d").to_string();
         let secret_key = format!("AWS4{}", self.secret_key);
 
         let mut ctx = crypto.hmac(DigestAlgorithm::Sha256, secret_key.as_bytes())?;
@@ -130,7 +131,7 @@ impl AwsCredential {
 /// [AWS SigV4]: https://docs.aws.amazon.com/general/latest/gr/sigv4-calculate-signature.html
 #[derive(Debug)]
 pub struct AwsAuthorizer<'a> {
-    date: Option<DateTime<Utc>>,
+    date: Option<Timestamp>,
     credential: &'a AwsCredential,
     crypto: Option<&'a dyn CryptoProvider>,
     service: &'a str,
@@ -228,8 +229,8 @@ impl<'a> AwsAuthorizer<'a> {
             request.headers_mut().insert(header, token_val);
         }
 
-        let date = self.date.unwrap_or_else(Utc::now);
-        let date_str = date.format("%Y%m%dT%H%M%SZ").to_string();
+        let date = self.date.unwrap_or_else(Timestamp::now);
+        let date_str = date.strftime("%Y%m%dT%H%M%SZ").to_string();
         let date_val = HeaderValue::from_str(&date_str).unwrap();
         request.headers_mut().insert(&DATE_HEADER, date_val);
 
@@ -320,7 +321,7 @@ impl<'a> AwsAuthorizer<'a> {
     ) -> Result<()> {
         let crypto = crypto_provider(self.crypto)?;
 
-        let date = self.date.unwrap_or_else(Utc::now);
+        let date = self.date.unwrap_or_else(Timestamp::now);
         let scope = self.scope(date);
 
         // Append any caller-provided query parameters before signing so they are folded into
@@ -346,7 +347,7 @@ impl<'a> AwsAuthorizer<'a> {
                 "X-Amz-Credential",
                 &format!("{}/{}", self.credential.key_id, scope),
             )
-            .append_pair("X-Amz-Date", &date.format("%Y%m%dT%H%M%SZ").to_string())
+            .append_pair("X-Amz-Date", &date.strftime("%Y%m%dT%H%M%SZ").to_string())
             .append_pair("X-Amz-Expires", &expires_in.as_secs().to_string())
             .append_pair("X-Amz-SignedHeaders", &signed_headers);
 
@@ -391,7 +392,7 @@ impl<'a> AwsAuthorizer<'a> {
     fn string_to_sign(
         &self,
         crypto: &dyn CryptoProvider,
-        date: DateTime<Utc>,
+        date: Timestamp,
         scope: &str,
         request_method: &Method,
         url: &Url,
@@ -425,16 +426,16 @@ impl<'a> AwsAuthorizer<'a> {
         Ok(format!(
             "{}\n{}\n{}\n{}",
             ALGORITHM,
-            date.format("%Y%m%dT%H%M%SZ"),
+            date.strftime("%Y%m%dT%H%M%SZ"),
             scope,
             hashed_canonical_request
         ))
     }
 
-    fn scope(&self, date: DateTime<Utc>) -> String {
+    fn scope(&self, date: Timestamp) -> String {
         format!(
             "{}/{}/{}/aws4_request",
-            date.format("%Y%m%d"),
+            date.strftime("%Y%m%d"),
             self.region,
             self.service
         )
@@ -639,7 +640,7 @@ struct InstanceCredentials {
     access_key_id: String,
     secret_access_key: String,
     token: String,
-    expiration: DateTime<Utc>,
+    expiration: Timestamp,
 }
 
 impl From<InstanceCredentials> for AwsCredential {
@@ -708,8 +709,8 @@ async fn instance_creds(
         .json()
         .await?;
 
-    let now = Utc::now();
-    let ttl = (creds.expiration - now).to_std().unwrap_or_default();
+    let now = Timestamp::now();
+    let ttl = std::time::Duration::try_from(creds.expiration - now).unwrap_or_default();
     Ok(TemporaryToken {
         token: Arc::new(creds.into()),
         expiry: Some(Instant::now() + ttl),
@@ -734,7 +735,7 @@ struct SessionCredentials {
     session_token: String,
     secret_access_key: String,
     access_key_id: String,
-    expiration: DateTime<Utc>,
+    expiration: Timestamp,
 }
 
 impl From<SessionCredentials> for AwsCredential {
@@ -782,8 +783,8 @@ async fn web_identity(
         .map_err(|e| format!("Invalid AssumeRoleWithWebIdentity response: {e}"))?;
 
     let creds = resp.assume_role_with_web_identity_result.credentials;
-    let now = Utc::now();
-    let ttl = (creds.expiration - now).to_std().unwrap_or_default();
+    let now = Timestamp::now();
+    let ttl = std::time::Duration::try_from(creds.expiration - now).unwrap_or_default();
 
     Ok(TemporaryToken {
         token: Arc::new(creds.into()),
@@ -831,8 +832,8 @@ async fn task_credential(
         .json()
         .await?;
 
-    let now = Utc::now();
-    let ttl = (creds.expiration - now).to_std().unwrap_or_default();
+    let now = Timestamp::now();
+    let ttl = std::time::Duration::try_from(creds.expiration - now).unwrap_or_default();
     Ok(TemporaryToken {
         token: Arc::new(creds.into()),
         expiry: Some(Instant::now() + ttl),
@@ -897,8 +898,8 @@ async fn eks_credential(
     // The JSON from the EKS credential endpoint has the same shape as ECS task credentials
     let creds: InstanceCredentials = req.send_retry(retry).await?.into_body().json().await?;
 
-    let now = Utc::now();
-    let ttl = (creds.expiration - now).to_std().unwrap_or_default();
+    let now = Timestamp::now();
+    let ttl = std::time::Duration::try_from(creds.expiration - now).unwrap_or_default();
 
     Ok(TemporaryToken {
         token: Arc::new(creds.into()),
@@ -990,9 +991,8 @@ mod tests {
         // region = 'us-east-1'
         // endpoint = 'https://ec2.amazonaws.com'
         // request_parameters = ''
-        let date = DateTime::parse_from_rfc3339("2022-08-06T18:01:34Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let date = "2022-08-06T18:01:34Z".parse::<Timestamp>()
+            .unwrap();
 
         let mut request = client
             .request(Method::GET, "https://ec2.amazon.com/")
@@ -1031,9 +1031,8 @@ mod tests {
             secret_key: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".to_string(),
             token: None,
         };
-        let date = DateTime::parse_from_rfc3339("2022-08-06T18:01:34Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let date = "2022-08-06T18:01:34Z".parse::<Timestamp>()
+            .unwrap();
         let mut request = client
             .request(Method::GET, "https://ec2.amazon.com/")
             .into_parts()
@@ -1082,9 +1081,8 @@ mod tests {
         // region = 'us-east-1'
         // endpoint = 'https://ec2.amazonaws.com'
         // request_parameters = ''
-        let date = DateTime::parse_from_rfc3339("2022-08-06T18:01:34Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let date = "2022-08-06T18:01:34Z".parse::<Timestamp>()
+            .unwrap();
 
         let mut request = client
             .request(Method::GET, "https://ec2.amazon.com/")
@@ -1128,9 +1126,8 @@ mod tests {
         // region = 'us-east-1'
         // endpoint = 'https://ec2.amazonaws.com'
         // request_parameters = ''
-        let date = DateTime::parse_from_rfc3339("2022-08-06T18:01:34Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let date = "2022-08-06T18:01:34Z".parse::<Timestamp>()
+            .unwrap();
 
         let mut request = client
             .request(Method::GET, "https://ec2.amazon.com/")
@@ -1165,9 +1162,8 @@ mod tests {
             token: None,
         };
 
-        let date = DateTime::parse_from_rfc3339("2013-05-24T00:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let date = "2013-05-24T00:00:00Z".parse::<Timestamp>()
+            .unwrap();
 
         let authorizer = AwsAuthorizer {
             date: Some(date),
@@ -1215,9 +1211,8 @@ mod tests {
             token: None,
         };
 
-        let date = DateTime::parse_from_rfc3339("2013-05-24T00:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let date = "2013-05-24T00:00:00Z".parse::<Timestamp>()
+            .unwrap();
 
         let authorizer = AwsAuthorizer {
             date: Some(date),
@@ -1269,9 +1264,8 @@ mod tests {
             token: None,
         };
 
-        let date = DateTime::parse_from_rfc3339("2013-05-24T00:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let date = "2013-05-24T00:00:00Z".parse::<Timestamp>()
+            .unwrap();
 
         let authorizer = AwsAuthorizer {
             date: Some(date),
@@ -1322,9 +1316,8 @@ mod tests {
             token: None,
         };
 
-        let date = DateTime::parse_from_rfc3339("2013-05-24T00:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let date = "2013-05-24T00:00:00Z".parse::<Timestamp>()
+            .unwrap();
 
         let authorizer = AwsAuthorizer {
             date: Some(date),
@@ -1374,9 +1367,8 @@ mod tests {
             token: None,
         };
 
-        let date = DateTime::parse_from_rfc3339("2013-05-24T00:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let date = "2013-05-24T00:00:00Z".parse::<Timestamp>()
+            .unwrap();
 
         let authorizer = AwsAuthorizer {
             date: Some(date),
@@ -1442,9 +1434,8 @@ mod tests {
             token: None,
         };
 
-        let date = DateTime::parse_from_rfc3339("2013-05-24T00:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let date = "2013-05-24T00:00:00Z".parse::<Timestamp>()
+            .unwrap();
 
         let authorizer = AwsAuthorizer {
             date: Some(date),
@@ -1507,9 +1498,8 @@ mod tests {
             token: None,
         };
 
-        let date = DateTime::parse_from_rfc3339("2022-08-09T13:05:25Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let date = "2022-08-09T13:05:25Z".parse::<Timestamp>()
+            .unwrap();
 
         let mut request = client
             .request(Method::GET, "http://localhost:9000/tsm-schemas")

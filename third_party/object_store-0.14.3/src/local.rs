@@ -1,3 +1,4 @@
+// Modified by Epoch: migrate timestamp handling to Jiff (RUSTSEC-2026-0543).
 // Licensed to the Apache Software Foundation (ASF) under one
 // or more contributor license agreements.  See the NOTICE file
 // distributed with this work for additional information
@@ -30,7 +31,7 @@ use std::{collections::VecDeque, path::PathBuf};
 
 use async_trait::async_trait;
 use bytes::Bytes;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use futures_util::{FutureExt, TryStreamExt};
 use futures_util::{StreamExt, stream::BoxStream};
 use parking_lot::Mutex;
@@ -1424,11 +1425,12 @@ fn convert_entry(entry: DirEntry, location: Path) -> Result<Option<ObjectMeta>> 
     }
 }
 
-fn last_modified(metadata: &Metadata) -> DateTime<Utc> {
+fn last_modified(metadata: &Metadata) -> Timestamp {
     metadata
         .modified()
         .expect("Modified file time should be supported on this platform")
-        .into()
+        .try_into()
+        .expect("File time must fit a Jiff timestamp")
 }
 
 fn get_etag(metadata: &Metadata) -> String {

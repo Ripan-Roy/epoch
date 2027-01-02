@@ -1,3 +1,4 @@
+// Modified by Epoch: migrate timestamp handling to Jiff (RUSTSEC-2026-0543).
 // Licensed to the Apache Software Foundation (ASF) under one
 // or more contributor license agreements.  See the NOTICE file
 // distributed with this work for additional information
@@ -387,7 +388,7 @@ mod tests {
         let prefix = Path::from("prefix");
         let meta = ObjectMeta {
             location: Path::from("prefix/foo"),
-            last_modified: chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap(),
+            last_modified: jiff::Timestamp::new(1_700_000_000, 0).unwrap(),
             size: 42,
             e_tag: Some("etag-value".to_string()),
             version: Some("version-value".to_string()),

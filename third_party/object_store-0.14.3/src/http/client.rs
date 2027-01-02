@@ -1,3 +1,4 @@
+// Modified by Epoch: migrate timestamp handling to Jiff (RUSTSEC-2026-0543).
 // Licensed to the Apache Software Foundation (ASF) under one
 // or more contributor license agreements.  See the NOTICE file
 // distributed with this work for additional information
@@ -25,7 +26,7 @@ use crate::util::deserialize_rfc1123;
 use crate::{Attribute, Attributes, ClientOptions, GetOptions, ObjectMeta, PutPayload, Result};
 use async_trait::async_trait;
 use bytes::Buf;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use http::header::{
     CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_ENCODING, CONTENT_LANGUAGE, CONTENT_LENGTH,
     CONTENT_TYPE,
@@ -507,7 +508,7 @@ pub(crate) struct PropStat {
 #[derive(Deserialize)]
 pub(crate) struct Prop {
     #[serde(deserialize_with = "deserialize_rfc1123", rename = "getlastmodified")]
-    last_modified: DateTime<Utc>,
+    last_modified: Timestamp,
 
     #[serde(rename = "getcontentlength")]
     content_length: Option<u64>,
