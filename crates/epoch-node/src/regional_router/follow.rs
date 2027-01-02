@@ -142,7 +142,7 @@ pub(super) async fn open(
     };
     // Preserve structured HTTP failures until the response has started.
     let first = session.next().await?;
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_mins(1);
     let rest = stream::try_unfold(session, move |mut session| async move {
         if session.cursor.frames == 0 {
             return Ok::<_, io::Error>(None);
