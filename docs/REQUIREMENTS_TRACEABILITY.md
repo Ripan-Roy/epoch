@@ -277,7 +277,7 @@ node-local Pub/Sub, durable Streams, Kafka idempotent producer/manual/classic-
 group consumer APIs with bounded static identity reuse, and AMQP 0-9-1 durable
 topology plus direct/fanout/topic/headers Queue publish/return/confirm/consume/
 settlement into the fenced native regional ports.
-Redis CLI 8.8.2, Kafka Java 4.3.1, and RabbitMQ Java 5.37.0 target the
+Redis CLI 8.8.2, Kafka Java 4.3.2, and RabbitMQ Java 5.37.0 target the
 real wire listeners; native adapter contracts separately prove bearer identity,
 generation/tablet/term fences, routes, payloads, and responses. Parser/semantic
 tests, all four Kafka compression paths, state-command-v8 idempotent batches,

@@ -121,7 +121,7 @@ batches with exact replay. AMQP durable exchange/binding declarations survive
 gateway replacement in a configured replicated Cache, named DLX declarations
 are validated against the provisioned Queue target, and delivered messages
 carry bounded `x-death` arrays. The current fixture targets exact Redis CLI 8.8.2,
-Kafka Java 4.3.1, and RabbitMQ Java 5.37.0. Fresh fixture and real-regional
+Kafka Java 4.3.2, and RabbitMQ Java 5.37.0. Fresh fixture and real-regional
 conformance are required for the upgraded RabbitMQ client. Redis Lua/functions,
 Kafka transactions/control batches, simultaneous duplicate static owners,
 cooperative/new Kafka group protocols, AMQP transactions/1.0, and protected
@@ -315,7 +315,7 @@ PKG-005/DX-001 evidence. See ADR-0039, ADR-0040, and ADR-0041.
 bounded Rust gateway now exposes the documented RESP2/RESP3, Kafka, and AMQP
 0-9-1 subsets through one authenticated and generation/tablet/term-fenced
 semantic adapter. The current exact wire-client targets are Redis CLI 8.8.2,
-Kafka Java 4.3.1, and RabbitMQ Java 5.37.0; fresh fixture and real-regional
+Kafka Java 4.3.2, and RabbitMQ Java 5.37.0; fresh fixture and real-regional
 conformance are required for the upgraded RabbitMQ client. Kafka record counts
 are preflighted, compression expansion is capped, and each Produce partition
 becomes one canonical atomic native Stream batch. The versioned migration

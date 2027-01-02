@@ -1,6 +1,6 @@
 # Epoch Delivery Checklist
 
-**Last reviewed:** 10 November 2026
+**Last reviewed:** 2 January 2027
 **Current published release:** `v0.2.0-beta.11`
 **Current release target:** `v0.2.0-beta.12`
 **Current core target:** exact-main SDK/release verification, Catalog read-path efficiency, and native persistent Stream APIs
@@ -17,9 +17,14 @@ all eleven base jobs and the five-controller campaign, but the three-controller
 SDK preparation failed on a paged inventory read. The deterministic regression
 and bounded, context-preserving whole-scan recovery are documented in
 [the inventory repair](CONTROL_HA_CERTIFICATION.md#concurrent-inventory-read-recovery-10-november-2026).
-Fresh complete PR/main evidence is still required. None of the seven currently
-open Dependabot PRs has a fully passing latest CI run; their update groups must
-be refreshed and verified after the baseline repair, not merged around failures.
+
+**Release follow-up (2 January 2027):** PR #178 merged at `b7e7641`.
+[Main CI 42987056784](https://github.com/Ripan-Roy/epoch/actions/runs/42987056784)
+failed the Rust audit and mounted-WAL smoke test. PR #207 merged at `c435279`
+and passed [all 14 main jobs](https://github.com/Ripan-Roy/epoch/actions/runs/53269692783)
+and [Pages](https://github.com/Ripan-Roy/epoch/actions/runs/53269692779).
+The Docker lifecycle repair and OpenTelemetry and Kafka updates require
+another complete run on the final main commit before tagging.
 
 This is the operational checklist for turning PRD scope into verified,
 releasable increments. [PRD.md](PRD.md) owns product scope,
@@ -200,7 +205,7 @@ matrix evidence and beta.12 publication remain open.
 | PC-01 | Keep protocol I/O outside replicated engines | Rust gateway | 🟡 | `epoch-compat` depends on one narrow async semantic port and translates into authenticated, generation/tablet/term-fenced regional Cache, Stream, and Queue calls. The real-image campaign passes gateway replacement, profile-leader losses, and full-voter reopen locally; protected execution remains. |
 | PC-02 | Bound adversarial protocol input and concurrency | Rust gateway | 🟡 | 8 MiB frames, 4 MiB bodies/cumulative Kafka expansion, 1,024 logical items, preflighted Kafka record counts, bounded Zstandard windows, bounded per-listener connection semaphores, strict trailing-byte rejection, AMQP state ordering, RESP partial-frame handling, and deterministic RESP/Kafka-record/AMQP mutation corpora pass local tests. Coverage-guided fuzzing plus minimized crash-corpus retention remains open. |
 | PC-03 | Support high-value Redis client traffic | RESP2/RESP3 | 🟡 | In addition to strings, counters, TTL, bounded structures, atomic multi-set, and pipelining, the candidate implements 128-command/key atomic `MULTI`/`EXEC` with key-version `WATCH`, 64-filter node-local Pub/Sub, and a durable shard-zero Streams subset with groups, acknowledgements, and a 4,096-entry pending ledger. Redis CLI 8.8.2 exact-client tests cover transactions, live Pub/Sub, and XADD/read/group/pending/ack. The `__epoch:` metadata prefix is inaccessible through Redis commands. Lua/functions, broader Streams/cluster/TLS behavior, binary collection members/keys, and protected differential conformance remain open. |
-| PC-04 | Support Kafka producer and consumer traffic | Kafka wire | 🟡 | ApiVersions now also advertises `InitProducerId` 0–5. Kafka Java 4.3.1 runs with idempotence enabled; one producer/epoch and contiguous multi-batch sequence span becomes state-command-v8 atomic native append, exact retry returns the original offset, and gap/stale/conflicting input is fenced. Existing four-codec, arbitrary-shard classic group, static identity, claim, and checkpoint evidence remains. Kafka transactions/control batches, simultaneous duplicate-owner fencing, multi-topic/cooperative/new-group membership, admin/SASL, and protected combined conformance remain open. |
+| PC-04 | Support Kafka producer and consumer traffic | Kafka wire | 🟡 | ApiVersions now also advertises `InitProducerId` 0–5. Kafka Java 4.3.2 runs with idempotence enabled; one producer/epoch and contiguous multi-batch sequence span becomes state-command-v8 atomic native append, exact retry returns the original offset, and gap/stale/conflicting input is fenced. Existing four-codec, arbitrary-shard classic group, static identity, claim, and checkpoint evidence remains. Kafka transactions/control batches, simultaneous duplicate-owner fencing, multi-topic/cooperative/new-group membership, admin/SASL, and protected combined conformance remain open. |
 | PC-05 | Support RabbitMQ work delivery lifecycle | AMQP 0-9-1 | 🟡 | Existing routing, confirms, consume/settlement, TTL, and recovery behavior now includes revision-fenced durable exchanges/bindings/dead-letter declarations in a configured replicated Cache. A named DLX must resolve to exactly the provisioned native Queue target; the Queue outbox preserves the named route and emits bounded coalesced `x-death` plus first/last-death metadata. RabbitMQ Java 5.37.0 is pinned; fresh exact-client fixture and real-regional conformance are required for this upgraded client. Arbitrary DLX fanout, general policies/field values, transactions, AMQP 1.0/TLS, and protected combined conformance remain open. |
 | PC-06 | Publish an exact compatibility matrix and migration-safe non-claims | Docs | 🟡 | [Protocol compatibility](PROTOCOL_COMPATIBILITY.md) names version targets, APIs/commands, lossy translations, security, retry behavior, and unsupported features; the GitHub Pages UI exposes the matrix plus Redis Python, Kafka Java, and RabbitMQ Java examples. Main-only Pages evidence remains open. |
 | PC-07 | Ship the gateway as a supply-chain component | OCI/release | 🟡 | A numeric non-root, pinned-base `epoch-compat` OCI image joins PR inspection, SPDX generation, native amd64/arm64 tag builds, immutable manifest assembly, provenance, signing, and release assets. Local image inspection and protected tag publication remain open. |

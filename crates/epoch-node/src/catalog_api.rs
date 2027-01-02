@@ -1317,8 +1317,20 @@ async fn control_read_barrier(state: &RegionalCatalogState) -> Result<(), Region
     state
         .consensus
         .read_barrier(status.term.get(), state.commit_wait)
-        .await?;
+        .await
+        .map_err(control_read_error)?;
     Ok(())
+}
+
+fn control_read_error(error: ConsensusProbeError) -> RegionalCatalogApiError {
+    // The node sampled the term itself. If an election intervened before
+    // ReadIndex, no client precondition failed and no local read is safe.
+    match error {
+        ConsensusProbeError::Consensus(stale @ ConsensusError::StaleTerm { .. }) => {
+            RegionalCatalogApiError::ReadBarrierTermChanged(stale)
+        }
+        other => other.into(),
+    }
 }
 
 async fn apply_resource(
@@ -1765,6 +1777,8 @@ pub enum RegionalCatalogApiError {
     Catalog(#[from] CatalogError),
     #[error("catalog state is unavailable: {0}")]
     CatalogState(String),
+    #[error("catalog read barrier unavailable: {0}")]
+    ReadBarrierTermChanged(ConsensusError),
     #[error(transparent)]
     Materializer(#[from] TabletMaterializerError),
     #[error("invalid request body: {message}")]
@@ -1827,6 +1841,11 @@ impl IntoResponse for RegionalCatalogApiError {
             Self::CatalogState(_) | Self::Materializer(_) | Self::Inconsistent(_) => {
                 (StatusCode::SERVICE_UNAVAILABLE, "catalog_unavailable", true)
             }
+            Self::ReadBarrierTermChanged(_) => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "read_barrier_unavailable",
+                true,
+            ),
             Self::CommitTimeout { .. } => {
                 (StatusCode::GATEWAY_TIMEOUT, "catalog_commit_timeout", true)
             }
@@ -1890,7 +1909,7 @@ mod tests {
     use std::{path::PathBuf, time::Duration};
 
     use axum::{body::Body, http::Request};
-    use epoch_consensus::ConsensusRole;
+    use epoch_consensus::{ConsensusRole, Term};
     use epoch_core::ManualClock;
     use http_body_util::BodyExt;
     use serde_json::{Value, json};
@@ -2036,6 +2055,33 @@ mod tests {
                 .to_bytes(),
         )
         .expect("response should contain JSON")
+    }
+
+    #[tokio::test]
+    async fn stale_term_is_retryable_only_for_server_sampled_control_reads() {
+        let stale = || {
+            ConsensusProbeError::Consensus(ConsensusError::StaleTerm {
+                observed: Term::new(1),
+                current: Term::new(2),
+            })
+        };
+        let read = control_read_error(stale()).into_response();
+        assert_eq!(read.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = response_json(read).await;
+        assert_eq!(body["code"], "read_barrier_unavailable");
+        assert_eq!(body["retryable"], true);
+
+        let proposal = RegionalCatalogApiError::from(stale()).into_response();
+        assert_eq!(proposal.status(), StatusCode::CONFLICT);
+        assert_eq!(response_json(proposal).await["code"], "proposal_conflict");
+
+        let follower =
+            control_read_error(ConsensusProbeError::Consensus(ConsensusError::NotLeader {
+                leader_hint: None,
+            }))
+            .into_response();
+        assert_eq!(follower.status(), StatusCode::CONFLICT);
+        assert_eq!(response_json(follower).await["code"], "not_leader");
     }
 
     async fn get_control_lease(node: &RegionalTestNode) -> Response {

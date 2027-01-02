@@ -831,7 +831,7 @@ separately cover watched-key contention, producer sequence gaps/replay/fencing,
 durable topology reload, malformed persisted metadata, bounds, and reserved-key
 protection.
 
-`make test-protocol-regional` runs Redis CLI 8.8.2, Kafka Java 4.3.1, and
+`make test-protocol-regional` runs Redis CLI 8.8.2, Kafka Java 4.3.2, and
 RabbitMQ Java 5.37.0 through the production gateway image and three authenticated
 regional nodes. Prepare the two images, then run:
 

@@ -2194,7 +2194,7 @@ export function ProtocolCompatibilityBody() {
       <Note title="Partial compatibility, stated precisely">
         The gateway does not claim full Redis, Kafka, or RabbitMQ parity. It advertises only implemented Kafka
         APIs, bounds every parser and connection pool, and maps successful writes to native replicated Epoch
-        mutations. CI pins Redis CLI 8.8.2, Kafka Java 4.3.1, and RabbitMQ Java 5.37.0 as conformance targets
+        mutations. CI pins Redis CLI 8.8.2, Kafka Java 4.3.2, and RabbitMQ Java 5.37.0 as conformance targets
         on their supported paths. The upgraded RabbitMQ client requires fresh fixture and production-image
         regional evidence before promotion; previous-client captures do not certify it.
       </Note>
@@ -2232,7 +2232,7 @@ export function ProtocolCompatibilityBody() {
                   <code>9092</code>
                 </td>
                 <td>Topic → Stream</td>
-                <td>Apache Kafka Java 4.3.1</td>
+                <td>Apache Kafka Java 4.3.2</td>
               </tr>
               <tr>
                 <th scope="row">AMQP 0-9-1</th>

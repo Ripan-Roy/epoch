@@ -5,6 +5,16 @@ from an older green run. `make audit` retains the sole documented Raft/fxhash
 exception (`RUSTSEC-2025-0057`); this change adds no exceptions and disables no
 compression codec or MySQL binlog feature.
 
+## Beta.12 release checks
+
+PR #207 includes Rustix 1.1.6 for
+[RUSTSEC-2026-0486](https://raw.githubusercontent.com/RustSec/advisory-db/main/crates/rustix/RUSTSEC-2026-0486.md).
+The release branch also updates the Go OpenTelemetry SDK to 1.47.0 and the
+Kafka Java conformance client to 4.3.2. The Kafka check compares the loaded
+client against the exact version in the test fixture. The regional evidence
+and completion messages must agree with Maven before the campaign runs.
+Run `make test-protocol-regional-runner` when changing these client versions.
+
 ## Console lint dependency and reproducible HA verification
 
 The workspace pins minimatch `11.0.25` for the three reviewed lint consumers

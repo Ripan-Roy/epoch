@@ -100,6 +100,15 @@ bounded unavailable result; this is not an MVCC snapshot or an unbounded retry.
 The complete original three/five-controller fault campaign and exact-source
 independent verifier remain required after this production Go change.
 
+## Verification after PR #178
+
+[Main CI 42987056784](https://github.com/Ripan-Roy/epoch/actions/runs/42987056784)
+passed both controller fleets and their aggregate but failed the Rust audit
+and mounted-WAL smoke test. The fixture now stops and removes each container
+by its returned ID before reusing the name. It retains the same data volume,
+512-byte segment rotation, stream replay and queue recovery assertions.
+The HA campaigns and exact-source verification remain separate release gates.
+
 ## Ownership boundary
 
 Rust Catalog consensus remains the authority for managed metadata, leases,
