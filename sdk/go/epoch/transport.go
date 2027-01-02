@@ -122,51 +122,9 @@ func loadClientTLS(config TLSConfig) (*tls.Config, error) {
 
 // Do sends one JSON request and decodes one JSON response.
 func (transport *HTTPTransport) Do(ctx context.Context, request Request, result any) error {
-	method := strings.ToUpper(strings.TrimSpace(request.Method))
-	if method == "" {
-		return fmt.Errorf("epoch: request method is required")
-	}
-	path, err := normalizeRequestPath(request.Path)
+	response, err := transport.send(ctx, request)
 	if err != nil {
 		return err
-	}
-	requestURL := transport.baseURL + path
-	if encoded := request.Query.Encode(); encoded != "" {
-		requestURL += "?" + encoded
-	}
-
-	var body io.Reader
-	if request.Body != nil {
-		payload, marshalErr := json.Marshal(request.Body)
-		if marshalErr != nil {
-			return fmt.Errorf("epoch: encode request body: %w", marshalErr)
-		}
-		body = bytes.NewReader(payload)
-	}
-	httpRequest, err := http.NewRequestWithContext(ctx, method, requestURL, body)
-	if err != nil {
-		return fmt.Errorf("epoch: build request: %w", err)
-	}
-	httpRequest.Header.Set("Accept", "application/json")
-	httpRequest.Header.Set("User-Agent", userAgent)
-	if request.Body != nil {
-		httpRequest.Header.Set("Content-Type", "application/json")
-	}
-	for name, value := range request.Headers {
-		if strings.EqualFold(name, "host") || strings.EqualFold(name, "content-length") {
-			return fmt.Errorf("epoch: request header %s is managed by the HTTP transport", name)
-		}
-		httpRequest.Header.Set(name, value)
-	}
-
-	response, err := transport.client.Do(httpRequest)
-	if err != nil {
-		return &APIError{
-			StatusCode: 0,
-			Code:       "transport_error",
-			Detail:     err.Error(),
-			cause:      err,
-		}
 	}
 	defer response.Body.Close()
 	payload, err := readBounded(response.Body)
@@ -177,6 +135,56 @@ func (transport *HTTPTransport) Do(ctx context.Context, request Request, result 
 		return decodeSuccess(payload, result)
 	}
 	return decodeAPIError(response.StatusCode, payload)
+}
+
+func (transport *HTTPTransport) send(ctx context.Context, request Request) (*http.Response, error) {
+	method := strings.ToUpper(strings.TrimSpace(request.Method))
+	if method == "" {
+		return nil, fmt.Errorf("epoch: request method is required")
+	}
+	path, err := normalizeRequestPath(request.Path)
+	if err != nil {
+		return nil, err
+	}
+	requestURL := transport.baseURL + path
+	if encoded := request.Query.Encode(); encoded != "" {
+		requestURL += "?" + encoded
+	}
+
+	var body io.Reader
+	if request.Body != nil {
+		payload, marshalErr := json.Marshal(request.Body)
+		if marshalErr != nil {
+			return nil, fmt.Errorf("epoch: encode request body: %w", marshalErr)
+		}
+		body = bytes.NewReader(payload)
+	}
+	httpRequest, err := http.NewRequestWithContext(ctx, method, requestURL, body)
+	if err != nil {
+		return nil, fmt.Errorf("epoch: build request: %w", err)
+	}
+	httpRequest.Header.Set("Accept", "application/json")
+	httpRequest.Header.Set("User-Agent", userAgent)
+	if request.Body != nil {
+		httpRequest.Header.Set("Content-Type", "application/json")
+	}
+	for name, value := range request.Headers {
+		if strings.EqualFold(name, "host") || strings.EqualFold(name, "content-length") {
+			return nil, fmt.Errorf("epoch: request header %s is managed by the HTTP transport", name)
+		}
+		httpRequest.Header.Set(name, value)
+	}
+
+	response, err := transport.client.Do(httpRequest)
+	if err != nil {
+		return nil, &APIError{
+			StatusCode: 0,
+			Code:       "transport_error",
+			Detail:     err.Error(),
+			cause:      err,
+		}
+	}
+	return response, nil
 }
 
 func normalizeRequestPath(path string) (string, error) {

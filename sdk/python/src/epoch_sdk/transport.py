@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 import math
 import ssl
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener, urlopen
 
 from .errors import EpochAPIError, EpochProtocolError
 
@@ -39,6 +40,11 @@ class Transport(Protocol):
         headers: dict[str, str] | None = None,
     ) -> object:
         """Send one request and return its decoded response."""
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
 
 
 class UrllibTransport:
@@ -71,6 +77,43 @@ class UrllibTransport:
         query: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
     ) -> object:
+        request = self._request(method, path, body, query, headers)
+        with self._open(request) as response:
+            payload = response.read()
+            return _decode_json(payload) if payload else None
+
+    def follow(
+        self,
+        path: str,
+        offset: int,
+        frames: int,
+        headers: dict[str, str],
+        receive: Callable[[object], None],
+    ) -> None:
+        """Read bounded NDJSON lines incrementally, closing on cancellation."""
+        request = self._request("GET", path, None, {"offset": offset, "frames": frames}, headers)
+        with self._open(request) as response:
+            if (
+                response.status != 200
+                or response.headers.get_content_type() != "application/x-ndjson"
+            ):
+                raise EpochProtocolError("expected NDJSON follow response")
+            for _ in range(frames):
+                line = response.readline((16 << 20) + 1)
+                if len(line) > 16 << 20 or not line.endswith(b"\n"):
+                    raise EpochProtocolError("incomplete or oversized follow frame")
+                receive(_decode_json(line))
+            if response.read(1):
+                raise EpochProtocolError("unexpected data after follow frames")
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        body: Any,
+        query: dict[str, Any] | None,
+        headers: dict[str, str] | None,
+    ) -> Request:
         url = f"{self._base_url}/{path.lstrip('/')}"
         if query:
             filtered = {key: value for key, value in query.items() if value is not None}
@@ -86,33 +129,35 @@ class UrllibTransport:
             if "\r" in name or "\n" in name or "\r" in value or "\n" in value:
                 raise ValueError("request headers must fit one HTTP header line")
             request_headers[name] = value
-        request = Request(url, data=data, headers=request_headers, method=method.upper())
+        return Request(url, data=data, headers=request_headers, method=method.upper())
+
+    def _open(self, request: Request) -> Any:
         try:
-            with urlopen(
-                request,
-                timeout=self._timeout,
-                context=self._ssl_context,
-            ) as response:
-                payload = response.read()
-                if not payload:
-                    return None
-                try:
-                    document: object = json.loads(
-                        payload,
-                        object_pairs_hook=_unique_response_keys,
-                        parse_constant=_reject_response_constant,
-                        parse_float=_finite_response_float,
-                    )
-                except (UnicodeDecodeError, json.JSONDecodeError):
-                    raise EpochProtocolError("Epoch response is not valid JSON") from None
-                return document
+            if request.has_header("Authorization"):
+                # Never forward regional credentials to a redirect target.
+                opener = build_opener(_NoRedirect(), HTTPSHandler(context=self._ssl_context))
+                return opener.open(request, timeout=self._timeout)
+            return urlopen(request, timeout=self._timeout, context=self._ssl_context)
         except HTTPError as error:
-            raw = error.read()
+            with error:
+                raw = error.read(16 << 20)
             decoded = _decode_error_body(raw)
             code, detail = _error_fields(decoded, error.reason)
             raise EpochAPIError(error.code, code, detail, decoded) from error
         except URLError as error:
             raise EpochAPIError(0, "transport_error", str(error.reason)) from error
+
+
+def _decode_json(payload: bytes) -> object:
+    try:
+        return json.loads(
+            payload.decode("utf-8"),
+            object_pairs_hook=_unique_response_keys,
+            parse_constant=_reject_response_constant,
+            parse_float=_finite_response_float,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise EpochProtocolError("Epoch response is not valid JSON") from None
 
 
 def _unique_response_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:

@@ -831,10 +831,24 @@ def assert_managed_governance(
         assert catalog.document.get("governance") == governed.get("governance"), catalog
 
 
+def submit_managed_create(
+    cluster: RegionalCluster, request: dict[str, Any], *, require_replay: bool = False
+) -> None:
+    # /healthz can succeed before the Catalog elects a leader. An unavailable
+    # response does not establish whether a mutation committed. Reuse the
+    # exact request, including its token and create-only generation fence.
+    response = cluster.control_request("PUT", "/v1/resources", request)
+    for delay in (0.1, 0.2, 0.4, 0.8, 1.6, 3.2):
+        if response.status != 503 or response.document.get("code") != "unavailable":
+            break
+        time.sleep(delay)
+        response = cluster.control_request("PUT", "/v1/resources", request)
+    assert matches_create(request, response, require_replay=require_replay), response
+
+
 def create_managed_resource(cluster: RegionalCluster, resource: Resource) -> None:
     request = managed_resource_request(resource, MANAGED_STREAM_SHARDS)
-    response = cluster.control_request("PUT", "/v1/resources", request)
-    assert matches_create(request, response), response
+    submit_managed_create(cluster, request)
 
 
 def create_managed_cache(cluster: RegionalCluster, resource: Resource) -> None:
@@ -850,8 +864,7 @@ def create_managed_cache(cluster: RegionalCluster, resource: Resource) -> None:
         "eviction": "all_keys_lru",
         "durability": "quorum_durable",
     }
-    response = cluster.control_request("PUT", "/v1/resources", request)
-    assert matches_create(request, response), response
+    submit_managed_create(cluster, request)
     managed = wait_for_managed_placement(
         cluster, resource, "ready", 3, expected_shards=1
     )
@@ -868,8 +881,7 @@ def create_managed_cache(cluster: RegionalCluster, resource: Resource) -> None:
 
 def prove_capacity_rejection(cluster: RegionalCluster) -> None:
     request = managed_resource_request(CAPACITY_REJECTED_RESOURCE, 15)
-    response = cluster.control_request("PUT", "/v1/resources", request)
-    assert matches_create(request, response), response
+    submit_managed_create(cluster, request)
     canonical_name = "acme/shop/dev/core/stream/" + CAPACITY_REJECTED_RESOURCE.name
 
     def rejected() -> bool:
@@ -898,8 +910,7 @@ def prove_capacity_rejection(cluster: RegionalCluster) -> None:
 
 def replay_managed_resource(cluster: RegionalCluster, resource: Resource) -> None:
     request = managed_resource_request(resource, MANAGED_STREAM_SHARDS)
-    response = cluster.control_request("PUT", "/v1/resources", request)
-    assert matches_create(request, response, require_replay=True), response
+    submit_managed_create(cluster, request, require_replay=True)
 
 
 def wait_for_managed_placement(
@@ -1523,11 +1534,41 @@ def prove_python_sdk_native_stream_after_failover(
                 ],
                 "gzip",
             )
-            committed_batch = client.append_batch(
+            # Trigger the append from the first heartbeat. A buffered response
+            # or a one-time snapshot cannot deliver the batch in this session.
+            followed: list[dict[str, Any]] = []
+            committed_batch: dict[str, Any] = {}
+
+            def receive(frame: dict[str, Any]) -> None:
+                followed.append(frame)
+                if len(followed) == 1:
+                    assert frame["record"] is None and frame["next_offset"] == "1", (
+                        frame
+                    )
+                    committed_batch.update(
+                        client.append_batch(
+                            resource.name, shard, "python-sdk-gzip-batch-1", batch
+                        )
+                    )
+
+            client.follow(resource.name, shard, 1, frames=6, receive=receive)
+            assert len(followed) == 6, followed
+            assert [
+                frame["record"]["envelope"]["id"]
+                for frame in followed
+                if frame["record"] is not None
+            ] == ["managed-orders-batch-1", "managed-orders-batch-2"], followed
+            resumed: list[dict[str, Any]] = []
+            client.follow(
                 resource.name,
                 shard,
-                "python-sdk-gzip-batch-1",
-                batch,
+                int(followed[-1]["next_offset"]),
+                frames=1,
+                resource_generation=followed[-1]["resource_generation"],
+                receive=resumed.append,
+            )
+            assert resumed[0]["record"] is None and resumed[0]["next_offset"] == "3", (
+                resumed
             )
             assert committed_batch.get("state") == "committed", committed_batch
             batch_receipt = committed_batch.get("receipt", {}).get("batch")

@@ -340,7 +340,7 @@ owner. Command v7 separately provides bounded HTTP push/dedicated long poll and
 same-tablet transaction/offset commit. See
 [ADR-0025](adr/0025-stream-consumer-sessions.md).
 
-The latest Stream increment adds canonical command v6 and native snapshot v3 for
+The consumer session increment adds canonical command v6 and native snapshot v3 for
 an offset-preserving per-shard session claim. Exact-member/generation fetch,
 commit, and reset are fenced behind that replicated owner. Go, Java, and Python
 pin resource generation, read every assigned checkpoint, bridge at most 4,096
@@ -353,6 +353,10 @@ advances STREAM-003 and DX-001 without claiming cooperative revoke,
 member-bound authorization, persistent streaming transport, atomic cross-shard
 handoff, or STREAM-008 transactions. See
 [ADR-0029](adr/0029-stream-session-fenced-consumption.md).
+
+The [Follow increment](REGIONAL_STREAM_SDK.md#follow-compatibility) adds
+persistent, bounded, read-committed shard delivery to all three regional SDKs.
+Next steps include persistent writes and mixed-version client/server campaigns.
 
 The Queue application core now runs behind the same profile-neutral persistent
 actor boundary. It deterministically applies strict single-partition commands,

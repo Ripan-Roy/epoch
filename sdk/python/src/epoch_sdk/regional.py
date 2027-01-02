@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import gzip
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -18,7 +19,9 @@ from ._regional import (
     _required,
     _segment,
 )
+from .errors import EpochProtocolError
 from .models import EventEnvelope
+from .transport import UrllibTransport
 
 _MAX_FETCH_RECORDS = 1_000
 _MAX_RETENTION_RECORDS = 100_000
@@ -400,6 +403,40 @@ class RegionalStreamClient(RegionalClient):
                 {},
             ),
         )
+
+    def follow(
+        self,
+        stream: str,
+        shard: int,
+        offset: int,
+        *,
+        frames: int,
+        receive: Callable[[dict[str, Any]], None],
+        resource_generation: str | None = None,
+    ) -> None:
+        """Deliver a bounded session without retries. Pin resource_generation on resume."""
+        _non_negative(offset, "offset")
+        _positive(frames, "frames")
+        if frames > 64 or not callable(receive):
+            raise ValueError("follow requires 1..64 frames and a receiver")
+        path = self._resource_path("streams", "stream", stream, shard)
+        transport, route = self._discover_leader(path)
+        if resource_generation is not None and route.resource_generation != resource_generation:
+            raise EpochProtocolError("Stream generation changed before follow")
+        if not isinstance(transport, UrllibTransport):
+            raise TypeError("follow requires UrllibTransport")
+
+        def deliver(frame: object) -> None:
+            nonlocal offset
+            if not isinstance(frame, dict):
+                raise EpochProtocolError("expected a follow frame")
+            offset = _validate_follow(frame, route, shard, offset)
+            receive(frame)
+
+        headers = self._headers(
+            route, {"accept": "application/x-ndjson", "x-epoch-read-consistency": "linearizable"}
+        )
+        transport.follow(path + "/follow", offset, frames, headers, deliver)
 
     def fetch(
         self,
@@ -1433,3 +1470,49 @@ __all__ = [
     "StreamSuperstreamMember",
     "stream_shard_for",
 ]
+
+
+def _follow_decimal(value: object) -> int:
+    if (
+        not isinstance(value, str)
+        or len(value) > 20
+        or not value.isascii()
+        or not value.isdecimal()
+        or str(int(value)) != value
+        or int(value) >= 1 << 64
+    ):
+        raise EpochProtocolError("expected a decimal u64 in follow frame")
+    return int(value)
+
+
+def _validate_follow(frame: dict[str, Any], route: Route, shard: int, offset: int) -> int:
+    if (
+        type(frame.get("shard_index")) is not int
+        or frame.get("shard_index") != shard
+        or frame.get("resource_generation") != route.resource_generation
+        or frame.get("tablet_epoch") != route.tablet_epoch
+        or frame.get("observation_scope") != "local"
+        or frame.get("read_consistency") != "linearizable"
+        or frame.get("linearizable_read_barrier") is not True
+        or not _follow_decimal(frame.get("read_barrier_term"))
+        or _follow_decimal(frame.get("read_barrier_applied_index"))
+        < _follow_decimal(frame.get("read_barrier_index"))
+        or "record" not in frame
+    ):
+        raise EpochProtocolError("invalid follow metadata")
+    next_offset = _follow_decimal(frame.get("next_offset"))
+    record = frame["record"]
+    if record is None and next_offset == offset:
+        return offset
+    if not isinstance(record, dict) or not isinstance(record.get("envelope"), dict):
+        raise EpochProtocolError("invalid follow record")
+    position = _follow_decimal(record.get("offset"))
+    _follow_decimal(record.get("appended_at_ms"))
+    if (
+        type(record.get("partition")) is not int
+        or record.get("partition") != shard
+        or position < offset
+        or next_offset != position + 1
+    ):
+        raise EpochProtocolError("invalid follow cursor")
+    return next_offset

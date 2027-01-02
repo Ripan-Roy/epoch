@@ -907,6 +907,10 @@ impl StreamTablet {
         )?)
     }
 
+    pub fn follow_next(&self, offset: u64) -> TabletResult<Option<StreamRecord>> {
+        Ok(self.state_services.follow_next(&self.stream, 0, offset)?)
+    }
+
     pub fn fetch_uncommitted(&self, offset: u64, limit: usize) -> TabletResult<Vec<StreamRecord>> {
         Ok(self.state_services.fetch(
             &self.stream,

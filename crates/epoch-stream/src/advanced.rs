@@ -722,6 +722,49 @@ impl StreamStateServices {
             .ok_or_else(|| EpochError::Internal("transaction disappeared".into()))
     }
 
+    /// Return the next committed record without advancing past an unresolved
+    /// transaction. Tiering only moves finalized prefixes out of the hot log.
+    pub fn follow_next(
+        &self,
+        stream: &Stream,
+        partition: u32,
+        offset: u64,
+    ) -> EpochResult<Option<StreamRecord>> {
+        let hot = stream.partition(partition)?;
+        let earliest = self.earliest_available_offset(partition, hot.base_offset);
+        if offset < earliest {
+            return Err(EpochError::Conflict(format!(
+                "offset {offset} was removed by retention; earliest is {earliest}"
+            )));
+        }
+        if let Some(objects) = self.tier_objects.get(&partition) {
+            for object in objects.iter().filter(|object| object.end_offset > offset) {
+                if let Some(record) = decode_tier_object(object)?.into_iter().find(|record| {
+                    record.offset >= offset
+                        && self.visible(record, StreamReadIsolation::ReadCommitted)
+                }) {
+                    return Ok(Some(record));
+                }
+            }
+        }
+        let start = hot.records.partition_point(|record| record.offset < offset);
+        for record in hot.records.range(start..) {
+            if let Some(id) = &record.envelope.transaction_id {
+                match self
+                    .transactions
+                    .get(id)
+                    .map(|transaction| transaction.status)
+                {
+                    Some(StreamTransactionStatus::Aborted) => continue,
+                    Some(StreamTransactionStatus::Pending) | None => return Ok(None),
+                    Some(StreamTransactionStatus::Committed) => {}
+                }
+            }
+            return Ok(Some(record.clone()));
+        }
+        Ok(None)
+    }
+
     pub fn fetch(
         &self,
         stream: &Stream,
@@ -2459,6 +2502,53 @@ mod tests {
             StreamStateServices::decode_snapshot(&encoded).unwrap(),
             services
         );
+    }
+
+    #[test]
+    fn follow_waits_at_pending_offsets_and_reads_finalized_tiers() {
+        for commit in [true, false] {
+            let mut stream = Stream::new(StreamConfig::default()).unwrap();
+            let mut services = StreamStateServices::new("west").unwrap();
+            services.begin_transaction("tx", "producer", 1).unwrap();
+            services
+                .append_transaction(
+                    &mut stream,
+                    "tx",
+                    "producer",
+                    1,
+                    0,
+                    0,
+                    vec![event("pending", None, json!({}))],
+                    1,
+                )
+                .unwrap();
+            stream
+                .append(event("later", None, json!({})), Some(0), 2)
+                .unwrap();
+            assert!(services.follow_next(&stream, 0, 0).unwrap().is_none());
+            if commit {
+                services
+                    .commit_transaction(&mut stream, "tx", None)
+                    .unwrap();
+            } else {
+                services.abort_transaction("tx").unwrap();
+            }
+            let expected = u64::from(!commit);
+            assert_eq!(
+                services.follow_next(&stream, 0, 0).unwrap().unwrap().offset,
+                expected
+            );
+            services.tier_prefix(&mut stream, 0, 2, 2).unwrap().unwrap();
+            assert_eq!(
+                services.follow_next(&stream, 0, 0).unwrap().unwrap().offset,
+                expected
+            );
+            assert_eq!(
+                services.follow_next(&stream, 0, 1).unwrap().unwrap().offset,
+                1
+            );
+            assert!(services.follow_next(&stream, 0, 2).unwrap().is_none());
+        }
     }
 
     #[test]

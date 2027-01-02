@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /** Authenticated, leader- and fence-aware client for regional Stream shards. */
 public final class RegionalStreamClient {
@@ -119,6 +120,23 @@ public final class RegionalStreamClient {
           body.set("envelope", event.toJson());
           return new RegionalClientCore.RequestSpec("POST", "/records", body, Map.of(), Map.of());
         });
+  }
+
+  /** Reads one session without retries. Pass the prior resource generation when resuming. */
+  public void follow(
+      String stream,
+      int shard,
+      BigInteger offset,
+      int frames,
+      String resourceGeneration,
+      Consumer<JsonNode> receive)
+      throws IOException, InterruptedException {
+    RegionalClientCore.nonNegativeU64(offset, "offset");
+    Objects.requireNonNull(receive, "receive");
+    if (frames < 1 || frames > 64) {
+      throw new IllegalArgumentException("follow requires 1..64 frames");
+    }
+    regional.follow(stream, shard, offset, frames, resourceGeneration, receive);
   }
 
   /** Performs a linearizable bounded fetch. */

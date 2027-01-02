@@ -279,6 +279,7 @@ conflicting-payload and nonleader-write rejection. The later [release verificati
 | RS-07 | Prove a real SDK after leader loss and full restart | Compose integration | ✅ | The three-node campaign kills the old leader, runs Python append/exact-retry/fetch/checkpoint/lag against all endpoints, catches up the old voter, then reopens all EPRS volumes and verifies applied convergence |
 | RS-08 | Publish executable end-to-end docs | Docs + Pages | ✅ | A dedicated SDK guide, ADR, API/runtime/architecture/traceability updates, and exact compilable Go/Java/Python examples are embedded in the docs-only bundle with content assertions |
 | RS-09 | Pass protected pull-request evidence | GitHub | ✅ | PR #50 merged as `34e86ddb`; exact-main CI `31041617501` and Pages `31041621626` passed and the live Pages URL contained the regional SDK content |
+| RS-10 | Persistent shard reads and SDK compatibility | Rust + Go + Java + Python | 🟡 | [Follow](REGIONAL_STREAM_SDK.md#follow-compatibility) adds a bounded server stream, shared wire fixture and live Python resume test. Persistent writes, group streaming and mixed-version campaigns remain open. |
 
 ## Current native delivery: regional Queue v1 and SDK routing
 

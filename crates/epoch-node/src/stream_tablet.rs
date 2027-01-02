@@ -362,6 +362,15 @@ impl StreamTabletService {
         .map_err(|error| error.to_string())
     }
 
+    pub(crate) fn follow_next(&self, offset: u64) -> Result<Option<StreamRecord>, String> {
+        self.ensure_healthy()?;
+        self.tablet
+            .read()
+            .map_err(|_| "Stream tablet read lock was poisoned".to_owned())?
+            .follow_next(offset)
+            .map_err(|error| error.to_string())
+    }
+
     #[cfg(test)]
     fn fetch(&self, offset: u64, limit: usize) -> Result<Vec<StreamRecord>, String> {
         self.fetch_with_isolation(offset, limit, StreamReadIsolation::ReadCommitted)
@@ -2431,7 +2440,7 @@ struct StreamTabletRetentionResponse {
 }
 
 #[derive(Debug, Serialize)]
-struct StreamTabletRecordResponse {
+pub(crate) struct StreamTabletRecordResponse {
     partition: u32,
     #[serde(serialize_with = "serialize_u64_as_decimal")]
     offset: u64,
@@ -2441,7 +2450,7 @@ struct StreamTabletRecordResponse {
 }
 
 impl StreamTabletRecordResponse {
-    fn with_partition(record: StreamRecord, partition: u32) -> Self {
+    pub(crate) fn with_partition(record: StreamRecord, partition: u32) -> Self {
         Self {
             partition,
             offset: record.offset,

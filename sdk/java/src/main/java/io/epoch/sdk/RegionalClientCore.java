@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /** Shared leader discovery, fencing, and rediscovery for regional clients. */
 final class RegionalClientCore {
@@ -126,6 +127,29 @@ final class RegionalClientCore {
         "regional " + resourceLabel + " operation could not reach a current leader: " + lastError,
         MAPPER.nullNode(),
         lastError);
+  }
+
+  void follow(
+      String stream,
+      int shard,
+      BigInteger offset,
+      int frames,
+      String generation,
+      Consumer<JsonNode> receive)
+      throws IOException, InterruptedException {
+    String path = resourcePath("streams", "stream", stream, shard);
+    Leader leader = discoverLeader(path);
+    Route route = leader.route();
+    if (generation != null && !generation.equals(route.resourceGeneration())) {
+      throw new IOException("Stream generation changed before follow");
+    }
+    if (!(leader.transport() instanceof HttpTransport http)) {
+      throw new IOException("follow requires HttpTransport");
+    }
+    http.follow(
+        path + "/follow",
+        headers(route, Map.of("x-epoch-read-consistency", "linearizable")),
+        new StreamFollow(route, shard, offset, frames, receive));
   }
 
   Route discoverRoute(String collection, String resourceLabel, String resource, int shard)

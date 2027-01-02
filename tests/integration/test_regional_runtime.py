@@ -48,6 +48,59 @@ class RegionalRuntimeContractTest(unittest.TestCase):
             [mock.call("PUT", "/v1/resources", request)] * 3,
         )
 
+    @mock.patch.object(regional_runtime.time, "sleep")
+    def test_catalog_startup_retries_preserve_create_token_and_receipt(self, sleep):
+        cluster = mock.Mock()
+        resource = regional_runtime.MANAGED_RESOURCE
+        request = regional_runtime.managed_resource_request(
+            resource, regional_runtime.MANAGED_STREAM_SHARDS
+        )
+        unavailable = regional_runtime.HttpResponse(503, {"code": "unavailable"}, {})
+        receipt = {
+            "resource": {**request["resource"], "generation": 1},
+            "created": True,
+            "changed": True,
+            "replayed": True,
+        }
+        cluster.control_request.side_effect = [
+            unavailable,
+            regional_runtime.HttpResponse(200, receipt, {}),
+        ]
+        regional_runtime.create_managed_resource(cluster, resource)
+        self.assertEqual(
+            cluster.control_request.call_args_list,
+            [mock.call("PUT", "/v1/resources", request)] * 2,
+        )
+        sleep.assert_called_once_with(0.1)
+
+        for rejected in (
+            regional_runtime.HttpResponse(201, {**receipt, "replayed": False}, {}),
+            regional_runtime.HttpResponse(200, {**receipt, "changed": False}, {}),
+        ):
+            cluster.control_request.side_effect = [unavailable, rejected]
+            with self.assertRaises(AssertionError):
+                regional_runtime.replay_managed_resource(cluster, resource)
+
+    @mock.patch.object(regional_runtime.time, "sleep")
+    def test_create_retries_are_bounded_and_only_for_unavailable(self, sleep):
+        for status, code, attempts in (
+            (503, "unavailable", 7),
+            (503, "audit_unavailable", 1),
+            (409, "conflict", 1),
+            (403, "permission_denied", 1),
+        ):
+            with self.subTest(status=status, code=code):
+                cluster = mock.Mock()
+                cluster.control_request.return_value = regional_runtime.HttpResponse(
+                    status, {"code": code}, {}
+                )
+                with self.assertRaises(AssertionError):
+                    regional_runtime.create_managed_resource(
+                        cluster, regional_runtime.MANAGED_RESOURCE
+                    )
+                self.assertEqual(cluster.control_request.call_count, attempts)
+        self.assertEqual(sleep.call_count, 6)
+
     def test_real_parallel_allocations_stay_unique_across_calls(self) -> None:
         with ThreadPoolExecutor(max_workers=8) as executor:
             allocated = list(executor.map(regional_runtime.allocate_ports, [3] * 16))

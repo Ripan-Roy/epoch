@@ -6,6 +6,12 @@ notes explicitly list additional verified artifacts.
 
 ## Unreleased
 
+### Regional Stream follow
+
+- Read one shard over a bounded NDJSON connection in Go, Java and Python.
+  Each frame carries a fresh read barrier and a resumable offset. Pending
+  transactions hold the cursor until they commit or abort.
+
 ### Managed create verification
 
 - Validate both fresh and replayed create receipts against the exact resource,

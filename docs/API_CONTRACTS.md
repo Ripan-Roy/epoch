@@ -873,6 +873,30 @@ Retention reads use the same default leader ReadIndex barrier. The stable
 adapter removes the generic `kind` and `data`
 segments but does not introduce another log or state store.
 
+The unreleased native shard operation `GET follow?offset=0&frames=4`
+requires a u64 starting offset and 1–64 frames. Unknown and repeated fields
+fail validation. It uses scoped `data.read` authorization at admission and
+requires the generation and tablet epoch headers. Each frame rechecks the
+route and performs a leader ReadIndex barrier. Local stale reads are rejected.
+
+A 200 response contains exactly the requested number of LF-terminated UTF-8
+JSON objects as `application/x-ndjson`, each at most 16 MiB including LF.
+The [wire fixture](../tests/fixtures/stream-follow.ndjson) fixes the exact
+shape. Each frame carries generation, tablet epoch, logical shard index,
+linearizable read evidence, a decimal `next_offset` and a nullable `record`.
+A record uses the existing committed fetch representation. The cursor advances
+to its offset plus one, allowing gaps from compaction and aborted transactions.
+Pending transactions block advancement. An idle frame has `record: null`
+and preserves the cursor. The server waits 500 ms after each idle frame.
+It reads on body demand and limits subsequent reads to 60 seconds after the
+initial frame. Disconnecting drops pending session work.
+
+Before streaming, errors use the normal HTTP route envelope. After headers,
+a lost barrier, changed route, expired session or read failure interrupts the
+body. Clients reject incomplete lines, premature EOF and extra bytes. Resume
+from the last processed cursor as described in the
+[SDK guide](REGIONAL_STREAM_SDK.md#follow-compatibility).
+
 Every Stream discovery response includes the resource-wide partition contract:
 
 ```json
