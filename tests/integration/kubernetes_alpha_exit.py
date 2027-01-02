@@ -37,6 +37,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable, TypeVar
 
+from managed_create import matches_create
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NAMESPACE = "epoch-system"
@@ -67,6 +69,7 @@ SOURCE_IDENTITY_PATHS = (
     "deploy/kubernetes",
     "spec/auth",
     "tests/integration/kubernetes_alpha_exit.py",
+    "tests/integration/managed_create.py",
     "tests/integration/test_kubernetes_alpha_exit.py",
 )
 T = TypeVar("T")
@@ -323,24 +326,12 @@ def managed_resource_request(kind: str, name: str) -> dict[str, Any]:
 def validate_create_receipt(request: dict[str, Any], response: HTTPResponse) -> bool:
     """Return whether the original create was replayed by the Catalog."""
     desired = request["resource"]
-    receipt = response.document
-    resource = receipt.get("resource") if isinstance(receipt, dict) else None
-    # A voter can commit before its response is lost. The control plane then
-    # returns the original create receipt with HTTP 200 and replayed=true.
-    replayed = response.status == 200
     require(
-        response.status in (200, 201)
-        and isinstance(receipt, dict)
-        and receipt.get("created") is True
-        and receipt.get("changed") is True
-        and receipt.get("replayed") is replayed
-        and isinstance(resource, dict)
-        and canonical_json({k: v for k, v in resource.items() if k != "status"})
-        == canonical_json({**desired, "generation": 1}),
+        matches_create(request, response),
         f"invalid managed create receipt for {desired['kind']}/{desired['name']} "
         f"(HTTP {response.status})",
     )
-    return replayed
+    return response.status == 200
 
 
 def profile_write(kind: str, name: str, term: str, sequence: int) -> tuple[str, dict]:

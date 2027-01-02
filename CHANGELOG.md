@@ -6,11 +6,12 @@ notes explicitly list additional verified artifacts.
 
 ## Unreleased
 
-### Kubernetes verification
+### Managed create verification
 
 - Validate both fresh and replayed create receipts against the exact resource,
-  generation, governance and placement. Reissue all four original create tokens
-  and require a replay before checking live placement and recovery.
+  generation, governance and placement across Kubernetes, regional runtime
+  and controller failover campaigns. Kubernetes reissues all four original
+  create tokens and requires replay before checking placement and recovery.
 
 ## [0.2.0-beta.12] - 2027-01-02
 
