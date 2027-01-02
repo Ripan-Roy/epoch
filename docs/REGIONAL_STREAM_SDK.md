@@ -47,6 +47,43 @@ silently remaps an uncertain mutation across expansion. A leader or fence race
 triggers one bounded rediscovery attempt only when the error is retryable. The
 mutation's idempotency key never changes.
 
+## Follow compatibility
+
+Follow is available from unreleased source. Use matching node and SDK commits
+until the next release. The beta.12 packages predate this operation.
+
+| SDK source | Node source | Contract and coverage |
+| --- | --- | --- |
+| Go, Java, Python at this revision | Same revision | All three consume the Rust wire fixture over HTTP. The regional Python campaign appends during a live session and resumes. |
+| This revision | beta.12 | Follow unavailable. Surface the HTTP failure and choose bounded fetch explicitly if appropriate. |
+| beta.12 | This revision | Existing v1 fetch is unchanged. The older SDKs have no Follow method. |
+
+Only the same-revision row has Follow tests. Mixed-version rolling upgrades
+and persistent writes remain open. Custom unary transports continue to support
+existing calls. Use the built-in HTTP transports for Follow.
+
+| RegionalStreamClient | Example call for the first session |
+| --- | --- |
+| Go | `client.Follow(ctx, "orders", 1, epoch.StreamCursor{Offset: 0}, 4, receive)` |
+| Java | `client.follow("orders", 1, BigInteger.ZERO, 4, null, receive)` |
+| Python | `client.follow("orders", 1, 0, frames=4, receive=receive)` |
+
+The receiver runs synchronously for each frame, including idle heartbeats.
+A Go receiver returns an error to stop. A Java or Python receiver can raise
+an exception. Each SDK closes the response on exit. Allow enough request
+time for idle waits and quorum reads. For example, 64 idle frames require
+at least 31.5 seconds, longer than a 10-second client timeout.
+
+Persist the Stream name, shard, `resource_generation` and `next_offset` only
+after processing a record. On reconnect, pass that offset and the saved
+generation in Go's `StreamCursor.ResourceGeneration`, Java's fifth argument,
+or Python's `resource_generation` keyword. Generation is a decimal string.
+The client discovers a fresh leader and tablet epoch and rejects a changed
+generation before opening the data connection. Resolve retention gaps or a
+recreated Stream explicitly. A failed session can have delivered a prefix.
+No SDK automatically retries Follow or commits consumer group offsets.
+Use claimed fetch for member-fenced group consumption.
+
 ## Provision the local three-node region
 
 Start the three Rust voters:
@@ -361,7 +398,7 @@ receives `409 fenced` for fetch and a committed typed rejection for mutation.
 Namespace authorization currently permits a writer to call the low-level
 claim; member-bound identity remains future G5 work. This release does not
 claim atomic assignment-plus-offset commit, cooperative revoke acknowledgement,
-exactly-once processing, or a persistent streaming transport.
+exactly-once processing, or persistent group delivery.
 
 Minimal Python lifecycle:
 
@@ -496,11 +533,11 @@ x-epoch-tablet-epoch: <discovered decimal tablet epoch>
 ```
 
 Reads additionally carry
-`x-epoch-read-consistency: linearizable`. Successful reads expose the exact
-barrier evidence in both response headers and JSON. There is no SDK option that
+`x-epoch-read-consistency: linearizable`. Unary reads expose barrier evidence
+in response headers and JSON. Follow carries the evidence in each frame. There is no SDK option that
 silently downgrades these calls to a stale follower.
 
-## Error and retry rules
+## Error and retry rules for unary calls
 
 - Authentication, scope denial, validation, idempotency conflict, and committed
   business rejection are definitive and are not rewritten as availability

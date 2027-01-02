@@ -5,7 +5,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.TextNode;
+import java.io.BufferedInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -106,11 +108,62 @@ public final class HttpTransport implements Transport {
     if (response.statusCode() >= 200 && response.statusCode() < 300) {
       return decodeSuccess(response.body());
     }
-    JsonNode responseBody = decodeError(response.body());
+    throw failure(response.statusCode(), response.body());
+  }
+
+  private EpochApiException failure(int status, String body) {
+    JsonNode responseBody = decodeError(body);
     JsonNode error = responseBody.path("error");
-    String code = error.path("code").asText("http_error");
-    String detail = error.path("detail").asText("HTTP " + response.statusCode());
-    throw new EpochApiException(response.statusCode(), code, detail, responseBody);
+    String code = error.path("code").asText(responseBody.path("code").asText("http_error"));
+    String detail =
+        error.path("detail").asText(responseBody.path("message").asText("HTTP " + status));
+    return new EpochApiException(status, code, detail, responseBody);
+  }
+
+  void follow(String path, Map<String, String> headers, StreamFollow session)
+      throws IOException, InterruptedException {
+    URI uri =
+        URI.create(
+            baseUrl
+                + normalizePath(path)
+                + encodeQuery(Map.of("offset", session.offset(), "frames", session.frames())));
+    HttpRequest.Builder builder =
+        HttpRequest.newBuilder(uri)
+            .timeout(timeout)
+            .header("accept", "application/x-ndjson")
+            .header("user-agent", USER_AGENT);
+    headers.forEach(builder::header);
+    HttpResponse<InputStream> response =
+        client.send(builder.GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+    try (InputStream input = response.body()) {
+      // ofInputStream can return as soon as headers arrive. Bound stalled body reads too.
+      Thread timer = Thread.startVirtualThread(() -> closeAfterTimeout(input));
+      try {
+        if (response.statusCode() != 200) {
+          throw failure(
+              response.statusCode(),
+              new String(input.readNBytes(16 << 20), StandardCharsets.UTF_8));
+        }
+        String media = response.headers().firstValue("Content-Type").orElse("").split(";", 2)[0];
+        if (!media.equalsIgnoreCase("application/x-ndjson")) {
+          throw new IOException("expected NDJSON follow response");
+        }
+        session.read(new BufferedInputStream(input));
+      } finally {
+        timer.interrupt();
+      }
+    }
+  }
+
+  private void closeAfterTimeout(InputStream input) {
+    try {
+      Thread.sleep(timeout);
+      input.close();
+    } catch (InterruptedException done) {
+      Thread.currentThread().interrupt();
+    } catch (IOException ignored) {
+      // The consuming thread handles transport errors.
+    }
   }
 
   private JsonNode decodeSuccess(String body) throws IOException {

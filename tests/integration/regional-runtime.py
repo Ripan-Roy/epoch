@@ -1523,11 +1523,41 @@ def prove_python_sdk_native_stream_after_failover(
                 ],
                 "gzip",
             )
-            committed_batch = client.append_batch(
+            # Trigger the append from the first heartbeat. A buffered response
+            # or a one-time snapshot cannot deliver the batch in this session.
+            followed: list[dict[str, Any]] = []
+            committed_batch: dict[str, Any] = {}
+
+            def receive(frame: dict[str, Any]) -> None:
+                followed.append(frame)
+                if len(followed) == 1:
+                    assert frame["record"] is None and frame["next_offset"] == "1", (
+                        frame
+                    )
+                    committed_batch.update(
+                        client.append_batch(
+                            resource.name, shard, "python-sdk-gzip-batch-1", batch
+                        )
+                    )
+
+            client.follow(resource.name, shard, 1, frames=6, receive=receive)
+            assert len(followed) == 6, followed
+            assert [
+                frame["record"]["envelope"]["id"]
+                for frame in followed
+                if frame["record"] is not None
+            ] == ["managed-orders-batch-1", "managed-orders-batch-2"], followed
+            resumed: list[dict[str, Any]] = []
+            client.follow(
                 resource.name,
                 shard,
-                "python-sdk-gzip-batch-1",
-                batch,
+                int(followed[-1]["next_offset"]),
+                frames=1,
+                resource_generation=followed[-1]["resource_generation"],
+                receive=resumed.append,
+            )
+            assert resumed[0]["record"] is None and resumed[0]["next_offset"] == "3", (
+                resumed
             )
             assert committed_batch.get("state") == "committed", committed_batch
             batch_receipt = committed_batch.get("receipt", {}).get("batch")

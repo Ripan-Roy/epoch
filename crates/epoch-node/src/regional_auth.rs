@@ -601,6 +601,10 @@ mod tests {
             Action::DataRead
         );
         assert_eq!(
+            action_for_request(&Method::GET, &format!("{STREAM_ROUTE}/follow")),
+            Action::DataRead
+        );
+        assert_eq!(
             action_for_request(&Method::POST, &format!("{STREAM_ROUTE}/records")),
             Action::DataWrite
         );

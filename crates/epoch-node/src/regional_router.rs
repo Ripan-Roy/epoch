@@ -1,5 +1,7 @@
 //! Resource-aware routing and fencing for materialized regional tablets.
 
+mod follow;
+
 use std::{
     convert::Infallible,
     time::{Duration, Instant},
@@ -630,6 +632,9 @@ async fn dispatch_stream_data(
     Path(path): Path<RegionalStreamDataPath>,
     request: Request<Body>,
 ) -> Result<Response, RegionalRouterError> {
+    if request.method() == Method::GET && path.operation == "follow" {
+        return follow::open(state, path.regional_path().resource_path(), request).await;
+    }
     dispatch_data_request(&state, &path.regional_path(), request).await
 }
 
@@ -1532,6 +1537,81 @@ mod tests {
         let diagnosis = metrics.diagnose(&tenant, "stream").unwrap();
         assert_eq!(diagnosis.cause, LatencyCause::Storage);
         assert!(metrics.render_prometheus().contains("stage=\"storage\""));
+        materializer.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn native_follow_rejects_invalid_sessions_before_sending_headers() {
+        let data_directory = TempDir::new().unwrap();
+        let (mut materializer, router, _) = routed_stream(&data_directory).await;
+        for (query, generation, epoch, consistency, status, code) in [
+            (
+                "offset=0&frames=0",
+                "5",
+                "3",
+                "linearizable",
+                400,
+                "invalid_route",
+            ),
+            (
+                "offset=0&frames=65",
+                "5",
+                "3",
+                "linearizable",
+                400,
+                "invalid_route",
+            ),
+            ("frames=1", "5", "3", "linearizable", 400, "invalid_route"),
+            (
+                "offset=0&frames=1&frames=2",
+                "5",
+                "3",
+                "linearizable",
+                400,
+                "invalid_route",
+            ),
+            (
+                "offset=0&frames=1&isolation=read_uncommitted",
+                "5",
+                "3",
+                "linearizable",
+                400,
+                "invalid_route",
+            ),
+            (
+                "offset=0&frames=1",
+                "5",
+                "3",
+                "local_stale",
+                400,
+                "invalid_route",
+            ),
+            ("offset=0&frames=1", "4", "3", "linearizable", 409, "fenced"),
+            ("offset=0&frames=1", "5", "2", "linearizable", 409, "fenced"),
+            (
+                "offset=0&frames=1",
+                "5",
+                "3",
+                "linearizable",
+                409,
+                "not_leader",
+            ),
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::get(native_stream_data_path(&format!("follow?{query}")))
+                        .header(RESOURCE_GENERATION_HEADER, generation)
+                        .header(TABLET_EPOCH_HEADER, epoch)
+                        .header(READ_CONSISTENCY_HEADER, consistency)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status().as_u16(), status, "{query}");
+            assert_eq!(json(response).await["code"], code);
+        }
         materializer.shutdown().await.unwrap();
     }
 

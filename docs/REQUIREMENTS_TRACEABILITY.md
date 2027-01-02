@@ -9,6 +9,11 @@ native and public-SDK controller campaigns on `077ebc3`. All 516 receipts
 independently verified. See the [release evidence](DELIVERY_CHECKLIST.md#release-checklist). The development history
 below records earlier runs and the limits of each result at that time.
 
+**Unreleased Stream work.** [Follow](REGIONAL_STREAM_SDK.md#follow-compatibility)
+advances STREAM-004 and DX-001 with ordered, resumable single-shard reads.
+Coverage includes pending transactions, exact Rust-to-SDK framing and a live
+Python session. Mixed versions and bidirectional delivery remain open.
+
 Historical security follow-up: the fresh October 26 audit requires patched
 Zstandard throughout the Stream/Kafka/MySQL graph, not only the workspace's
 direct dependency. The candidate preserves codecs/binlog, adds offline source
