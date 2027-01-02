@@ -898,3 +898,42 @@ func writeAuthorityJSON(writer http.ResponseWriter, status int, document any) {
 		panic(err)
 	}
 }
+
+func TestControlReadFailsOverOnLostBarrierButPreservesConflicts(t *testing.T) {
+	for _, tc := range []struct {
+		code   string
+		status int
+	}{
+		{"read_barrier_unavailable", http.StatusServiceUnavailable},
+		{"proposal_conflict", http.StatusConflict},
+		{"catalog_conflict", http.StatusConflict},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				writeAuthorityJSON(w, tc.status, map[string]any{"code": tc.code})
+			}))
+			t.Cleanup(first.Close)
+			second := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.status == http.StatusConflict || r.Method != http.MethodGet || r.URL.Path != controlLeasePath {
+					t.Errorf("unexpected failover: %s %s after %s", r.Method, r.URL.Path, tc.code)
+				}
+				writeAuthorityJSON(w, http.StatusOK, map[string]any{"owner_id": "new"})
+			}))
+			t.Cleanup(second.Close)
+			authority, err := NewHTTPAuthority([]string{first.URL, second.URL}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := authority.readControlAny(t.Context(), controlLeasePath)
+			if tc.status == http.StatusConflict {
+				if err == nil || IsRetryable(err) || body != nil {
+					t.Fatalf("expected terminal conflict, got %s, %v", body, err)
+				}
+				return
+			}
+			if err != nil || strings.TrimSpace(string(body)) != `{"owner_id":"new"}` {
+				t.Fatalf("expected new owner's response, got %s, %v", body, err)
+			}
+		})
+	}
+}
